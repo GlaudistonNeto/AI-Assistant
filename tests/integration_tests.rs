@@ -1,5 +1,4 @@
 use ai_assistant::config::{load_config, save_config};
-use ai_assistant::models::AppConfig;
 use ai_assistant::ollama::check_ollama_status;
 use ai_assistant::search::search_by_name;
 

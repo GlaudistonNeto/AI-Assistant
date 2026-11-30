@@ -1,12 +1,13 @@
 {
   "index_folders": [
-    "."
+    "C:\\Users\\User\\Documents"
   ],
   "max_file_size_mb": 50,
   "exclusions": [
     ".git",
-    "node_modules"
+    "node_modules",
+    "target"
   ],
   "ollama_url": "http://localhost:11434",
-  "embedding_model": "llama3"
+  "embedding_model": "nomic-embed-text"
 }
