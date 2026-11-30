@@ -3,7 +3,7 @@ mod models;
 mod ollama;
 mod search;
 
-use models::{AppConfig, SearchResult};
+
 use config::{load_config, save_config};
 use ollama::check_ollama_status;
 use search::search_by_name;

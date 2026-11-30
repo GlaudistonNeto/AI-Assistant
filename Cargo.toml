@@ -7,13 +7,12 @@ description = "Local search and RAG application with Ollama"
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-reqwest = { version = "0.11", features = ["json"] }
 tokio = { version = "1", features = ["full"] }
 walkdir = "2.4"
 anyhow = "1.0"
 log = "0.4"
-env_logger = "0.10"
-regex = "1.10"
-config = "0.13"
 uuid = { version = "1.29.3", features = ["v4"] }
 ollama-rs = "0.1"
+
+[dev-dependencies]
+tempfile = "3"

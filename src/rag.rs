@@ -1,7 +1,6 @@
-use crate::fragmentation::{fragment_text, Chunk};
+use crate::fragmentation::fragment_text;
 use crate::ollama::generate_embeddings;
 use crate::retrieval::{retrieve, RetrievalResult};
-use std::collections::HashMap;
 
 pub struct RagPipeline {
     pub ollama_url: String,
