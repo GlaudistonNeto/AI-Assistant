@@ -1,6 +1,24 @@
-use rusqlite::{params, Connection, Result};
-use crate::models::FileMetadata;
+use rusqlite::{params, types::Type, Connection, Result};
+use crate::models::{FileMetadata, Fragment};
 
+
+fn decode_vector(bytes: &[u8]) -> rusqlite::Result<Vec<f32>> {
+    if bytes.len() % std::mem::size_of::<f32>() != 0 {
+        return Err(rusqlite::Error::FromSqlConversionFailure(
+            3,
+            Type::Blob,
+            Box::new(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "embedding blob length is not divisible by 4",
+            )),
+        ));
+    }
+
+    Ok(bytes
+        .chunks_exact(std::mem::size_of::<f32>())
+        .map(|chunk| f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+        .collect())
+}
 
 pub struct Database {
     conn: Connection,
@@ -30,7 +48,63 @@ impl Database {
             )",
             [],
         )?;
+        self.conn.execute(
+            "CREATE TABLE IF NOT EXISTS fragments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                file_id INTEGER NOT NULL,
+                content TEXT NOT NULL,
+                vector BLOB NOT NULL,
+                page INTEGER,
+                section TEXT,
+                last_modified TEXT NOT NULL,
+                FOREIGN KEY(file_id) REFERENCES file_metadata(id)
+            )",
+            [],
+        )?;
         Ok(())
+    }
+
+    pub fn insert_fragment(&self, fragment: &Fragment) -> Result<()> {
+        let vector_bytes: Vec<u8> = fragment.vector.iter()
+            .flat_map(|value| value.to_le_bytes())
+            .collect();
+        self.conn.execute(
+            "INSERT INTO fragments (file_id, content, vector, page, section, last_modified)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                fragment.file_id,
+                fragment.content,
+                vector_bytes,
+                fragment.page,
+                fragment.section,
+                fragment.last_modified
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_fragments_by_file_id(&self, file_id: i64) -> Result<Vec<Fragment>> {
+        let mut stmt = self.conn.prepare("SELECT id, file_id, content, vector, page, section, last_modified FROM fragments WHERE file_id = ?1")?;
+        let rows = stmt.query_map([file_id], |row| {
+            Ok(Fragment {
+                id: Some(row.get(0)?),
+                file_id: row.get(1)?,
+                content: row.get(2)?,
+                vector: {
+                    let bytes: Vec<u8> = row.get(3)?;
+                    decode_vector(&bytes)?
+                },
+                page: row.get(4)?,
+                section: row.get(5)?,
+                last_modified: row.get(6)?,
+            })
+        })?;
+
+        let mut results = Vec::new();
+        for row in rows {
+            results.push(row?);
+        }
+        Ok(results)
     }
 
     pub fn insert_or_update_file(&self, meta: &FileMetadata) -> Result<()> {

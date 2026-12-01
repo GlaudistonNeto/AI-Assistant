@@ -1,6 +1,7 @@
 pub mod config;
 pub mod db;
 pub mod fragmentation;
+pub mod indexer;
 pub mod models;
 pub mod ollama;
 pub mod progress_handler;
