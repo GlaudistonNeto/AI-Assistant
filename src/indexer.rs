@@ -22,7 +22,7 @@ impl<'db> Indexer<'db> {
 
         // 3. Generate Embeddings and Save
         for chunk in chunks {
-            let vector = self.ollama.generate_embeddings("http://localhost:11434", "llama3", &chunk).await?;
+            let vector = self.ollama.generate_embeddings("llama3", &chunk).await?;
             
             let fragment = Fragment {
                 id: None,
@@ -36,6 +36,7 @@ impl<'db> Indexer<'db> {
 
             self.db.insert_fragment(&fragment)?;
         }
+
 
         Ok(())
     }

@@ -13,6 +13,7 @@ pub fn fragment_text(
     text: &str,
     strategy: FragmentationStrategy,
     overlap: usize,
+    metadata: std::collections::HashMap<String, String>,
 ) -> Vec<Chunk> {
     match strategy {
         FragmentationStrategy::FixedSize(chunk_size) => {
@@ -30,7 +31,7 @@ pub fn fragment_text(
                 chunks.push(Chunk {
                     id: uuid::Uuid::new_v4().to_string(),
                     text: chunk_text.to_string(),
-                    metadata: std::collections::HashMap::new(),
+                    metadata: metadata.clone(),
                 });
 
                 if end_pos == text_len {
@@ -46,7 +47,7 @@ pub fn fragment_text(
                 .map(|text| Chunk {
                     id: uuid::Uuid::new_v4().to_string(),
                     text,
-                    metadata: std::collections::HashMap::new(),
+                    metadata: metadata.clone(),
                 })
                 .collect()
         }
@@ -122,18 +123,21 @@ mod tests {
             20,
             5
         );
-        let chunks = fragment_text(text, strategy, 0);
+        let metadata = std::collections::HashMap::new();
+        let chunks = fragment_text(text, strategy, 0, metadata);
         
         // Preserve paragraph breaks and keep each paragraph in its own chunk.
         assert_eq!(chunks.len(), 4);
         assert_eq!(chunks.iter().map(|chunk| chunk.text.as_str()).collect::<String>(), text);
+
     }
 
     #[test]
     fn test_fragment_text_recursive_character_fallback() {
         let text = "Averylongwordthatislongerthanthanchunksize";
         let strategy = FragmentationStrategy::RecursiveCharacter(vec![" ".to_string()], 10, 2);
-        let chunks = fragment_text(text, strategy, 0);
+        let metadata = std::collections::HashMap::new();
+        let chunks = fragment_text(text, strategy, 0, metadata);
         
         // 42 ASCII bytes with a 10-byte limit produce four full chunks and a tail.
         assert_eq!(chunks.len(), 5);
@@ -141,6 +145,7 @@ mod tests {
         for chunk in chunks {
             assert!(chunk.text.len() <= 10);
         }
+
     }
 
     #[test]
@@ -149,7 +154,8 @@ mod tests {
         // Separator is " ", but if it's too close to the start (less than min_chunk_size 5), 
         // it should ignore it and look for others or fallback.
         let strategy = FragmentationStrategy::RecursiveCharacter(vec![" ".to_string()], 10, 5);
-        let chunks = fragment_text(text, strategy, 0);
+        let metadata = std::collections::HashMap::new();
+        let chunks = fragment_text(text, strategy, 0, metadata);
         
         // Because "A " is length 2 ( < 5), it will fall back to chunk_size 10.
         assert!(chunks.len() > 1);
@@ -163,7 +169,9 @@ mod tests {
     fn test_fragment_text_overlap_fixed_size() {
         let text = "ABCDEFGHIJ KLMNOPQRST";
         let strategy = FragmentationStrategy::FixedSize(10);
-        let chunks = fragment_text(text, strategy, 5);
+        let metadata = std::collections::HashMap::new();
+        let chunks = fragment_text(text, strategy, 5, metadata);
         assert_eq!(chunks.len(), 4);
     }
+
 }

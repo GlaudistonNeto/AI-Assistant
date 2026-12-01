@@ -1,5 +1,6 @@
 pub mod config;
 pub mod db;
+pub mod extractor;
 pub mod fragmentation;
 pub mod indexer;
 pub mod models;
