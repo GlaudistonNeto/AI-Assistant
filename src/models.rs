@@ -23,10 +23,25 @@ impl Default for AppConfig {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct FileMetadata {
+    pub id: Option<i64>,
+    pub path: String,
+    pub name: String,
+    pub size: u64,
+    pub extension: String,
+    pub permissions: String,
+    pub owner: String,
+    pub last_modified: String,
+    pub status: String, // Ex: "indexed", "skipped", "error"
+    pub is_supported: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SearchResult {
     pub name: String,
     pub path: String,
     pub snippet: Option<String>,
     pub source: String,
+    pub metadata: Option<FileMetadata>,
 }
 

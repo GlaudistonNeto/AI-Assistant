@@ -1,12 +1,9 @@
-mod config;
-mod models;
-mod ollama;
-mod search;
-
-
-use config::{load_config, save_config};
-use ollama::check_ollama_status;
-use search::search_by_name;
+use ai_assistant::config::{load_config, save_config};
+use ai_assistant::ollama::check_ollama_status;
+use ai_assistant::search::search_by_name;
+use ai_assistant::scanner::Scanner;
+use ai_assistant::db::Database;
+use ai_assistant::progress_handler::handle_progress;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -32,7 +29,21 @@ async fn main() -> anyhow::Result<()> {
         save_config(&config)?;
     }
 
-    // 4. Executar Busca por Nome
+    // 4. Executar Indexação (Novo Fluxo)
+    let (progress_tx, progress_rx) = tokio::sync::mpsc::channel(100);
+    
+    // Rodar o handler de progresso em background
+    tokio::spawn(async move {
+        handle_progress(progress_rx).await;
+    });
+
+    let scanner = Scanner::new();
+    let db = Database::new("ai_assistant.db")?; // Simplificado para o exemplo
+
+    println!("Iniciando indexação...");
+    let _ = scanner.scan_directory(&db, &config.index_folders[0], &config.exclusions, config.max_file_size_mb, progress_tx).await;
+
+    // 5. Executar Busca por Nome
     let query = "projeto"; // Exemplo de consulta
     println!("Executando busca por: '{}'...", query);
     

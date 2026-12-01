@@ -17,7 +17,7 @@ impl RagPipeline {
 
     pub async fn run_pipeline(&self, text: &str, top_k: usize) -> anyhow::Result<Vec<RetrievalResult>> {
         // 1. Fragmentar o texto
-        let chunks = fragment_text(text, 500, 50);
+        let chunks = fragment_text(text, crate::fragmentation::FragmentationStrategy::FixedSize(500), 50);
         
         // 2. Gerar embeddings para os chunks
         let mut chunk_embeddings = Vec::new();

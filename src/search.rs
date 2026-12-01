@@ -14,6 +14,7 @@ pub fn search_by_name(folders: &[std::path::PathBuf], query: &str) -> Vec<Search
                         path: path.to_string_lossy().into_owned(),
                         snippet: None,
                         source: "Metadata".to_string(),
+                        metadata: None,
                     });
                 }
             }
