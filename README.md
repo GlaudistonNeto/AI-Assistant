@@ -1,19 +1,19 @@
 # AI-Assistant
 
-Um aplicativo desktop local para Windows projetado para busca de arquivos eficiente e Recuperação Aumentada por Geração (RAG).
+A local desktop application for Windows designed for efficient file search and Generation-Augmented Retrieval (RAG).
 
-## Funcionalidades
-- **Busca Local:** Encontra arquivos por nome, metadados e conteúdo em pastas selecionadas pelo usuário.
-- **Privacidade:** Todo o processamento é feito localmente. Nenhum dado é enviado para a nuvem.
-- **Integração com Ollama:** Utiliza modelos locais para gerar embeddings e sintetizar respostas baseadas no conteúdo dos arquivos.
-- **Fontes Verificáveis:** Retorna trechos e caminhos diretos para cada resultado encontrado.
+## Features
+- **Local Search:** Finds files by name, metadata, and content in user-selected folders.
+- **Privacy:** All processing is done locally. No data is sent to the cloud.
+- **Ollama Integration:** Uses local models to generate embeddings and synthesize responses based on file content.
+- **Verifiable Sources:** Returns excerpts and direct paths for each result found.
 
-## Arquitetura
-- **Backend:** Desenvolvido em Rust para alta performance e segurança de memória.
-- **Frontend:** Interface desktop nativa para Windows (Tauri).
-- **Indexação:** Processa e fragmenta documentos (PDF, DOCX, TXT) para busca rápida.
+## Architecture
+- **Backend:** Developed in Rust for high performance and memory safety.
+- **Frontend:** Native desktop interface for Windows (Tauri).
+- **Indexing:** Processes and fragments documents (PDF, DOCX, TXT) for fast searching.
 
-## Como usar
-1. Instale o [Ollama](https://ollama.com/) e baixe os modelos necessários (`nomic-embed-text` e `llama3`).
-2. Configure as pastas de indexação no arquivo `config.json`.
-3. Execute o aplicativo para começar a pesquisar seus documentos locais.
+## How to Use
+1. Install [Ollama](https://ollama.com/) and download the necessary models (`nomic-embed-text` and `llama3`).
+2. Configure the indexing folders in the `config.json` file.
+3. Run the application to start searching your local documents.

@@ -23,6 +23,17 @@ impl Default for AppConfig {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct Fragment {
+    pub id: Option<i64>,
+    pub file_id: i64,
+    pub content: String,
+    pub vector: Vec<f32>,
+    pub page: Option<u32>,
+    pub section: Option<String>,
+    pub last_modified: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct FileMetadata {
     pub id: Option<i64>,
     pub path: String,
