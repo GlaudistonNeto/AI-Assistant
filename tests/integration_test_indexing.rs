@@ -96,3 +96,72 @@ async fn test_indexing_integration() {
     assert_eq!(fragments[0].content, "This is a supported file content.");
     assert_eq!(fragments[0].vector, vec![0.1, 0.2, 0.3]);
 }
+
+#[tokio::test]
+async fn test_indexing_integration_multiple_folders() {
+    // Setup
+    let dir1 = tempdir().unwrap();
+    let dir1_path = dir1.path();
+    let dir2 = tempdir().unwrap();
+    let dir2_path = dir2.path();
+
+    // Create files in dir1
+    let file1 = dir1_path.join("file1.txt");
+    File::create(&file1).unwrap().write_all(b"Content of file 1").unwrap();
+
+    // Create files in dir2
+    let file2 = dir2_path.join("file2.txt");
+    File::create(&file2).unwrap().write_all(b"Content of file 2").unwrap();
+
+    // Initialize DB (in-memory for testing)
+    let db = Database::new(":memory:").expect("Failed to create in-memory DB");
+
+    // Run Scanner for multiple folders
+    let scanner = Scanner::new();
+    let (progress_tx, _) = tokio::sync::mpsc::channel(100);
+
+    // This mimics the loop in main.rs
+    let folders = vec![dir1_path.to_path_buf(), dir2_path.to_path_buf()];
+    
+    for folder in &folders {
+        scanner.scan_directory(
+            &db,
+            folder,
+            &[],
+            50, // 50MB limit
+            progress_tx.clone()
+        ).await.expect("Scan failed");
+    }
+
+    // Assertions
+    let all_files = db.get_all_files().expect("Failed to fetch files from DB");
+    assert_eq!(all_files.len(), 2);
+    
+    let names: Vec<String> = all_files.iter().map(|f| f.name.clone()).collect();
+    assert!(names.contains(&"file2.txt".to_string()));
+}
+
+#[tokio::test]
+async fn test_scanner_owner_extraction() {
+    let dir = tempdir().unwrap();
+    let dir_path = dir.path();
+    let file_path = dir_path.join("owner_test.txt");
+    File::create(&file_path).unwrap().write_all(b"test content").unwrap();
+
+    let db = Database::new(":memory:").expect("Failed to create in-memory DB");
+    let scanner = Scanner::new();
+    let (progress_tx, _) = tokio::sync::mpsc::channel(100);
+
+    let results = scanner.scan_directory(&db, dir_path, &[], 50, progress_tx).await.expect("Scan failed");
+    
+    let meta = results.iter().find(|f| f.name == "owner_test.txt").expect("File not found");
+    
+    // The test will pass if the owner is correctly captured as Some(uid) on Unix 
+    // or None on Windows as per the new requirement.
+    if cfg!(unix) {
+        assert!(meta.owner.is_some(), "Owner should be Some(uid) on Unix");
+    } else {
+        assert!(meta.owner.is_none(), "Owner should be None on Windows");
+    }
+}
+

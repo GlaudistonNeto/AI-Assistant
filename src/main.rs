@@ -41,7 +41,11 @@ async fn main() -> anyhow::Result<()> {
     let db = Database::new("ai_assistant.db")?; // Simplificado para o exemplo
 
     println!("Iniciando indexação...");
-    let _ = scanner.scan_directory(&db, &config.index_folders[0], &config.exclusions, config.max_file_size_mb, progress_tx).await;
+    for folder in &config.index_folders {
+        println!("Indexando pasta: {:?}", folder);
+        let _ = scanner.scan_directory(&db, folder, &config.exclusions, config.max_file_size_mb, progress_tx.clone()).await;
+    }
+
 
     // 5. Executar Busca por Nome
     let query = "projeto"; // Exemplo de consulta

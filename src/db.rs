@@ -176,11 +176,12 @@ mod tests {
             size: 1024,
             extension: "txt".to_string(),
             permissions: "755".to_string(),
-            owner: "user".to_string(),
+            owner: Some("user".to_string()),
             last_modified: "2023-10-27".to_string(),
             status: "indexed".to_string(),
             is_supported: true,
         };
+
 
         db.insert_or_update_file(&meta)?;
 
@@ -203,7 +204,7 @@ mod tests {
             size: 1024,
             extension: "txt".to_string(),
             permissions: "755".to_string(),
-            owner: "user".to_string(),
+            owner: Some("user".to_string()),
             last_modified: "2023-10-27".to_string(),
             status: "indexed".to_string(),
             is_supported: true,
@@ -218,11 +219,12 @@ mod tests {
             size: 2048,
             extension: "txt".to_string(),
             permissions: "755".to_string(),
-            owner: "user".to_string(),
+            owner: Some("user".to_string()),
             last_modified: "2023-10-28".to_string(),
             status: "indexed".to_string(),
             is_supported: true,
         };
+
 
         db.insert_or_update_file(&meta2)?;
 
