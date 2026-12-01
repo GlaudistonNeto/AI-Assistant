@@ -15,7 +15,7 @@ fn client_for_url(url: &str) -> Result<Ollama> {
 #[async_trait]
 pub trait OllamaProvider: Send + Sync {
     async fn check_status(&self, url: &str) -> bool;
-    async fn generate_embeddings(&self, url: &str, model: &str, text: &str) -> Result<Vec<f32>>;
+    async fn generate_embeddings(&self, model: &str, text: &str) -> Result<Vec<f32>>;
 }
 
 pub struct OllamaClient {
@@ -45,13 +45,25 @@ impl OllamaProvider for OllamaClient {
         }
     }
 
-    async fn generate_embeddings(&self, url: &str, model: &str, text: &str) -> Result<Vec<f32>> {
-        let client = client_for_url(url)?;
+    async fn generate_embeddings(&self, model: &str, text: &str) -> Result<Vec<f32>> {
+        let client = client_for_url(&self.url)?;
         let res = client.generate_embeddings(model.to_string(), text.to_string(), None).await?;
         Ok(res.embeddings.into_iter().map(|x| x as f32).collect())
     }
 }
 
+pub struct MockOllamaProvider;
+
+#[async_trait]
+impl OllamaProvider for MockOllamaProvider {
+    async fn check_status(&self, _url: &str) -> bool {
+        true
+    }
+
+    async fn generate_embeddings(&self, _model: &str, _text: &str) -> Result<Vec<f32>> {
+        Ok(vec![0.1, 0.2, 0.3])
+    }
+}
 
 pub async fn check_ollama_status(url: &str) -> bool {
     let client = OllamaClient::new(url, "llama3");
@@ -60,5 +72,5 @@ pub async fn check_ollama_status(url: &str) -> bool {
 
 pub async fn generate_embeddings(url: &str, model: &str, text: &str) -> Result<Vec<f32>> {
     let client = OllamaClient::new(url, model);
-    client.generate_embeddings(url, model, text).await
+    client.generate_embeddings(model, text).await
 }
