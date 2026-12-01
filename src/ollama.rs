@@ -1,7 +1,16 @@
-use anyhow::Result;
+use anyhow::{anyhow, Result};
 use ollama_rs::generation::completion::request::GenerationRequest;
 use ollama_rs::Ollama;
 use async_trait::async_trait;
+
+fn client_for_url(url: &str) -> Result<Ollama> {
+    let parsed = url::Url::parse(url)?;
+    let host = parsed
+        .host_str()
+        .ok_or_else(|| anyhow!("Ollama URL must include a host"))?;
+    let port = parsed.port().unwrap_or(11434);
+    Ok(Ollama::new(format!("{}://{}", parsed.scheme(), host), port))
+}
 
 #[async_trait]
 pub trait OllamaProvider: Send + Sync {
@@ -25,19 +34,19 @@ impl OllamaClient {
 
 #[async_trait]
 impl OllamaProvider for OllamaClient {
-    async fn check_status(&self, _url: &str) -> bool {
-        let client = Ollama::default();
-        // This is a simplified check for the purpose of this example
-        // In a real app, you'd use the URL provided in the config
-        let request = GenerationRequest::new("llama3".to_string(), "hello".to_string());
+    async fn check_status(&self, url: &str) -> bool {
+        let Ok(client) = client_for_url(url) else {
+            return false;
+        };
+        let request = GenerationRequest::new(self.model.clone(), "hello".to_string());
         match client.generate(request).await {
             Ok(_) => true,
             Err(_) => false,
         }
     }
 
-    async fn generate_embeddings(&self, _url: &str, model: &str, text: &str) -> Result<Vec<f32>> {
-        let client = Ollama::default();
+    async fn generate_embeddings(&self, url: &str, model: &str, text: &str) -> Result<Vec<f32>> {
+        let client = client_for_url(url)?;
         let res = client.generate_embeddings(model.to_string(), text.to_string(), None).await?;
         Ok(res.embeddings.into_iter().map(|x| x as f32).collect())
     }
