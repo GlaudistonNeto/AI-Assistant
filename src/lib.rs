@@ -1,1 +1,10 @@
-pub mod config; pub mod models; pub mod ollama; pub mod search; pub mod fragmentation; pub mod retrieval; pub mod rag;
+pub mod config;
+pub mod db;
+pub mod fragmentation;
+pub mod models;
+pub mod ollama;
+pub mod progress_handler;
+pub mod rag;
+pub mod retrieval;
+pub mod scanner;
+pub mod search;

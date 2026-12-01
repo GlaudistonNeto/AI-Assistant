@@ -15,3 +15,4 @@ pub async fn generate_embeddings(_url: &str, model: &str, text: &str) -> anyhow:
     let res = client.generate_embeddings(model.to_string(), text.to_string(), None).await?;
     Ok(res.embeddings.into_iter().map(|x| x as f32).collect())
 }
+
