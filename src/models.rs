@@ -41,7 +41,7 @@ pub struct FileMetadata {
     pub size: u64,
     pub extension: String,
     pub permissions: String,
-    pub owner: String,
+    pub owner: Option<String>,
     pub last_modified: String,
     pub status: String, // Ex: "indexed", "skipped", "error"
     pub is_supported: bool,

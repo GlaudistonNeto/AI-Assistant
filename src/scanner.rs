@@ -34,6 +34,27 @@ impl Scanner {
         }
     }
 
+    fn get_owner(path: &std::path::Path) -> Option<String> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if let Ok(meta) = std::fs::metadata(path) {
+                let uid = meta.uid();
+                // In a real production app, you'd map UID to a username.
+                // For this task, we return the UID as a string.
+                return Some(uid.to_string());
+            }
+            None
+        }
+
+        #[cfg(windows)]
+        {
+            // Windows owner extraction via GetNamedSecurityInfo is complex.
+            // For now, we return None as "unavailable".
+            None
+        }
+    }
+
     pub async fn scan_directory(
         &self,
         db: &Database,
@@ -60,6 +81,13 @@ impl Scanner {
                 Ok(e) => {
                     let path = e.path().to_path_buf();
                     if path.is_file() {
+                        processed_count += 1;
+                        
+                        let _ = progress_tx.send(ProgressUpdate {
+                            files_processed: processed_count,
+                            current_path: path.to_string_lossy().to_string(),
+                        }).await;
+
                         match e.metadata() {
                             Ok(meta) => {
                                 if meta.len() <= max_file_size_bytes {
@@ -72,7 +100,7 @@ impl Scanner {
                                             size: meta.len(),
                                             extension: ext,
                                             permissions: format!("{:?}", meta.permissions()),
-                                            owner: "unknown".to_string(), // Em Windows, owner extraction é complexa sem extra crates
+                                            owner: Self::get_owner(&path),
                                             last_modified: meta.modified().ok().map(|t| format!("{:?}", t)).unwrap_or_default(),
                                             status: "indexed".to_string(),
                                             is_supported: true,
@@ -98,12 +126,6 @@ impl Scanner {
                                 }
                             }
                         }
-                        processed_count += 1;
-                        
-                        let _ = progress_tx.send(ProgressUpdate {
-                            files_processed: processed_count,
-                            current_path: path.to_string_lossy().to_string(),
-                        }).await;
                     }
                 }
                 Err(e) => {
@@ -128,6 +150,7 @@ impl Scanner {
     }
 
 }
+
 
 #[cfg(test)]
 mod tests {
