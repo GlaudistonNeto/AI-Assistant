@@ -1,8 +1,8 @@
-use ai_assistant::db::Database;
-use ai_assistant::ollama::OllamaProvider;
+use ai_assistant_lib::Database;
+use ai_assistant_liblama::OllamaProvider;
 use anyhow::Result;
 use async_trait::async_trait;
-use ai_assistant::scanner::Scanner;
+use ai_assistant_libanner::Scanner;
 use std::fs::{File};
 use std::io::Write;
 use tempfile::tempdir;
@@ -61,7 +61,7 @@ async fn test_indexing_integration() {
     assert_eq!(all_files.len(), 1); // Only supported.txt should have succeeded
 
     // --- Indexer Test ---
-    use ai_assistant::indexer::Indexer;
+    use ai_assistant_libdexer::Indexer;
 
     struct MockOllamaClient;
     #[async_trait]

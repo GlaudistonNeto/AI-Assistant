@@ -102,6 +102,7 @@ impl Scanner {
                                             permissions: format!("{:?}", meta.permissions()),
                                             owner: Self::get_owner(&path),
                                             last_modified: meta.modified().ok().map(|t| format!("{:?}", t)).unwrap_or_default(),
+                                            hash: "".to_string(),
                                             status: "indexed".to_string(),
                                             is_supported: true,
                                         };

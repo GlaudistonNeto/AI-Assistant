@@ -1,6 +1,6 @@
-use ai_assistant::config::{load_config, save_config};
-use ai_assistant::ollama::check_ollama_status;
-use ai_assistant::search::search_by_name;
+use ai_assistant_lib::config::{load_config, save_config};
+use ai_assistant_lib::ollama::check_ollama_status;
+use ai_assistant_lib::search::search_by_name;
 
 #[test]
 fn test_full_search_flow() {

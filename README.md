@@ -17,3 +17,25 @@ A local desktop application for Windows designed for efficient file search and G
 1. Install [Ollama](https://ollama.com/) and download the necessary models (`nomic-embed-text` and `llama3`).
 2. Configure the indexing folders in the `config.json` file.
 3. Run the application to start searching your local documents.
+
+---
+
+# AI-Assistant (PT-BR)
+
+Um aplicativo desktop local para Windows projetado para busca eficiente de arquivos e Geração-Aumentada de Recuperação (RAG).
+
+## Recursos
+- **Busca Local:** Encontra arquivos por nome, metadados e conteúdo em pastas selecionadas pelo usuário.
+- **Privacidade:** Todo o processamento é feito localmente. Nenhum dado é enviado para a nuvem.
+- **Integração com Ollama:** Usa modelos locais para gerar embeddings e sintetizar respostas baseadas no conteúdo dos arquivos.
+- **Fontes Verificáveis:** Retorna trechos e caminhos diretos para cada resultado encontrado.
+
+## Arquitetura
+- **Backend:** Desenvolvido em Rust para alto desempenho e segurança de memória.
+- **Frontend:** Interface desktop nativa para Windows (Tauri).
+- **Indexação:** Processa e fragmenta documentos (PDF, DOCX, TXT) para busca rápida.
+
+## Como Usar
+1. Instale o [Ollama](https://ollama.com/) e baixe os modelos necessários (`nomic-embed-text` e `llama3`).
+2. Configure as pastas de indexação no arquivo `config.json`.
+3. Execute o aplicativo para começar a pesquisar seus documentos locais.
