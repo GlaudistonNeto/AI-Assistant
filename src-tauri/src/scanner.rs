@@ -91,14 +91,14 @@ impl Scanner {
                                         };
 
                                         if let Some(existing_meta) = existing_meta {
-                                            if existing_meta.hash_text_text != hash || existing_meta.last_modified != meta.modified().ok().map(|t| format!("{:?}", t)).unwrap_or_default() {
+                                            if existing_meta.hash != hash || existing_meta.last_modified != meta.modified().ok().map(|t| format!("{:?}", t)).unwrap_or_default() {
                                                 // File modified
                                                 if let Some(id) = existing_meta.id {
                                                     let _ = db.delete_fragments_by_file_id(id);
                                                 }
                                                 
                                                 let mut updated_meta = existing_meta;
-                                                updated_meta.hash_text_text = hash;
+                                                updated_meta.hash = hash;
                                                 updated_meta.last_modified = meta.modified().ok().map(|t| format!("{:?}", t)).unwrap_or_default();
                                                 updated_meta.status = "pending_indexing".to_string();
                                                 
@@ -122,7 +122,7 @@ impl Scanner {
                                                 permissions: format!("{:?}", meta.permissions()),
                                                 owner: Self::get_owner(&path),
                                                 last_modified: meta.modified().ok().map(|t| format!("{:?}", t)).unwrap_or_default(),
-                                                hash_text_text: hash,
+                                                hash,
                                                 status: "pending_indexing".to_string(),
                                                 is_supported: true,
                                             };

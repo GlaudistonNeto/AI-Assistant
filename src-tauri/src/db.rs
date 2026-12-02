@@ -203,14 +203,37 @@ impl Database {
         Ok(results)
     }
 
+    pub fn delete_fragments_by_file_id(&self, file_id: i64) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM fragments WHERE file_id = ?1",
+            params![file_id],
+        )?;
+        Ok(())
+    }
+
     pub fn get_file_by_path(&self, path: &str) -> Result<Option<FileMetadata>> {
-        let sql = format!(
-            "SELECT {} FROM file_metadata WHERE path = ?1",
-            FILE_COLUMNS
-        );
-        let mut stmt = self.conn.prepare(&sql)?;
-        let mut rows = stmt.query_map([path], row_to_file)?;
-        rows.next().transpose()
+        let mut stmt = self.conn.prepare("SELECT id, path, name, size, extension, permissions, owner, last_modified, hash, status, is_supported FROM file_metadata WHERE path = ?1")?;
+        let rows = stmt.query_map([path], |row| {
+            Ok(FileMetadata {
+                id: Some(row.get(0)?),
+                path: row.get(1)?,
+                name: row.get(2)?,
+                size: row.get::<_, i64>(3)? as u64,
+                extension: row.get(4)?,
+                permissions: row.get(5)?,
+                owner: row.get(6)?,
+                last_modified: row.get(7)?,
+                hash: row.get(8)?,
+                status: row.get(9)?,
+                is_supported: row.get::<_, i64>(10)? != 0,
+            })
+        })?;
+
+        let mut results = Vec::new();
+        for row in rows {
+            results.push(row?);
+        }
+        Ok(if results.is_empty() { None } else { Some(results[0].clone()) })
     }
 
     pub fn insert_or_update_file(&self, meta: &FileMetadata) -> Result<()> {
@@ -244,11 +267,28 @@ impl Database {
     }
 
     pub fn get_all_files(&self) -> Result<Vec<FileMetadata>> {
-        let sql = format!("SELECT {} FROM file_metadata", FILE_COLUMNS);
-        let mut stmt = self.conn.prepare(&sql)?;
-        let rows = stmt.query_map([], row_to_file)?;
+        let mut stmt = self.conn.prepare(
+            "SELECT id, path, name, size, extension, permissions, owner, last_modified, hash, status, is_supported FROM file_metadata"
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(FileMetadata {
+                id: Some(row.get(0)?),
+                path: row.get(1)?,
+                name: row.get(2)?,
+                size: row.get::<_, i64>(3)? as u64,
+                extension: row.get(4)?,
+                permissions: row.get(5)?,
+                owner: row.get(6)?,
+                last_modified: row.get(7)?,
+                hash: row.get(8)?,
+                status: row.get(9)?,
+                is_supported: row.get::<_, i64>(10)? != 0,
+            })
+        })?;
+
         rows.collect()
     }
+
 }
 
 #[cfg(test)]
