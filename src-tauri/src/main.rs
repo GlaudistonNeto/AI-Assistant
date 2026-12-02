@@ -1,9 +1,9 @@
-use ai_assistant::config::{load_config, save_config};
-use ai_assistant::ollama::check_ollama_status;
-use ai_assistant::search::search_by_name;
-use ai_assistant::scanner::Scanner;
-use ai_assistant::db::Database;
-use ai_assistant::progress_handler::handle_progress;
+use ai_assistant_lib::config::{load_config, save_config};
+use ai_assistant_lib::ollama::check_ollama_status;
+use ai_assistant_lib::search::search_by_name;
+use ai_assistant_lib::scanner::Scanner;
+use ai_assistant_lib::db::Database;
+use ai_assistant_lib::progress_handler::handle_progress;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {

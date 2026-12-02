@@ -1,4 +1,4 @@
-use ai_assistant::ollama::{OllamaClient, check_ollama_status};
+use ai_assistant_lib::ollama::{OllamaClient, check_ollama_status};
 
 #[tokio::test]
 async fn test_ollama_client_initialization() {

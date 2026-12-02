@@ -43,6 +43,7 @@ impl Database {
                 permissions TEXT NOT NULL,
                 owner TEXT NOT NULL,
                 last_modified TEXT NOT NULL,
+                hash TEXT NOT NULL,
                 status TEXT NOT NULL,
                 is_supported INTEGER NOT NULL
             )",
@@ -109,8 +110,8 @@ impl Database {
 
     pub fn insert_or_update_file(&self, meta: &FileMetadata) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO file_metadata (path, name, size, extension, permissions, owner, last_modified, status, is_supported)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+            "INSERT INTO file_metadata (path, name, size, extension, permissions, owner, last_modified, hash, status, is_supported)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
             ON CONFLICT(path) DO UPDATE SET
                 name=excluded.name,
                 size=excluded.size,
@@ -118,6 +119,7 @@ impl Database {
                 permissions=excluded.permissions,
                 owner=excluded.owner,
                 last_modified=excluded.last_modified,
+                hash=excluded.hash,
                 status=excluded.status,
                 is_supported=excluded.is_supported",
             params![
@@ -128,6 +130,7 @@ impl Database {
                 meta.permissions,
                 meta.owner,
                 meta.last_modified,
+                meta.hash,
                 meta.status,
                 meta.is_supported as i64
             ],
@@ -136,7 +139,7 @@ impl Database {
     }
 
     pub fn get_all_files(&self) -> Result<Vec<FileMetadata>> {
-        let mut stmt = self.conn.prepare("SELECT id, path, name, size, extension, permissions, owner, last_modified, status, is_supported FROM file_metadata")?;
+        let mut stmt = self.conn.prepare("SELECT id, path, name, size, extension, permissions, owner, last_modified, hash, status, is_supported FROM file_metadata")?;
         let rows = stmt.query_map([], |row| {
             Ok(FileMetadata {
                 id: Some(row.get(0)?),
@@ -147,8 +150,9 @@ impl Database {
                 permissions: row.get(5)?,
                 owner: row.get(6)?,
                 last_modified: row.get(7)?,
-                status: row.get(8)?,
-                is_supported: row.get::<_, i64>(9)? != 0,
+                hash: row.get(8)?,
+                status: row.get(9)?,
+                is_supported: row.get::<_, i64>(10)? != 0,
             })
         })?;
 
@@ -178,10 +182,10 @@ mod tests {
             permissions: "755".to_string(),
             owner: Some("user".to_string()),
             last_modified: "2023-10-27".to_string(),
+            hash: "".to_string(),
             status: "indexed".to_string(),
             is_supported: true,
         };
-
 
         db.insert_or_update_file(&meta)?;
 
@@ -206,6 +210,7 @@ mod tests {
             permissions: "755".to_string(),
             owner: Some("user".to_string()),
             last_modified: "2023-10-27".to_string(),
+            hash: "".to_string(),
             status: "indexed".to_string(),
             is_supported: true,
         };
@@ -221,10 +226,10 @@ mod tests {
             permissions: "755".to_string(),
             owner: Some("user".to_string()),
             last_modified: "2023-10-28".to_string(),
+            hash: "".to_string(),
             status: "indexed".to_string(),
             is_supported: true,
         };
-
 
         db.insert_or_update_file(&meta2)?;
 
