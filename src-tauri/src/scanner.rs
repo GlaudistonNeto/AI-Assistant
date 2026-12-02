@@ -236,6 +236,7 @@ mod tests {
         assert!(Scanner::should_include(included, &exclusions));
     }
 
+
     #[tokio::test]
     async fn test_scan_directory_respects_exclusions() {
         let tmp_dir = TempDir::new().unwrap();

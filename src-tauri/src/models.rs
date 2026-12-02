@@ -43,7 +43,7 @@ pub struct FileMetadata {
     pub permissions: String,
     pub owner: Option<String>,
     pub last_modified: String,
-    pub hash: String,
+    pub hash_text_text: String,
     pub status: String, // Ex: "indexed", "skipped", "error"
     pub is_supported: bool,
 }
