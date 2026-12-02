@@ -269,6 +269,16 @@ impl Database {
         rows.next().transpose()
     }
 
+    pub fn get_file_by_path(&self, path: &str) -> Result<Option<FileMetadata>> {
+        let sql = format!(
+            "SELECT {} FROM file_metadata WHERE path = ?1",
+            FILE_COLUMNS
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let mut rows = stmt.query_map([path], row_to_file)?;
+        rows.next().transpose()
+    }
+
     pub fn insert_or_update_file(&self, meta: &FileMetadata) -> Result<()> {
         self.conn.execute(
             "INSERT INTO file_metadata (path, name, size, extension, permissions, owner, last_modified, hash_text_text, status_text, is_supported)
