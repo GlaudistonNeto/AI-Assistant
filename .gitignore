@@ -21,6 +21,15 @@ rustc-ice-*.txt
 
 # agents
 .github/
+!.github/
+.github/*
+!.github/workflows/
+.github/workflows/*
+!.github/workflows/build-windows.yml
+
+# Frontend
+node_modules/
+dist/
 
 # prompt
 prompt.md

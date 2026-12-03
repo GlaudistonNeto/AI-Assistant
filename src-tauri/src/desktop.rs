@@ -1,0 +1,109 @@
+use crate::config::{add_index_folder as add_folder, load_config_from, save_config_to};
+use crate::models::{AppConfig, SearchResult};
+use crate::search::search_by_name;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use tauri::{App, Manager, State};
+
+pub(super) struct AppState {
+    config_path: PathBuf,
+    config: Mutex<AppConfig>,
+}
+
+pub(super) fn initialize(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
+    let config_path = app.path().app_data_dir()?.join("config.json");
+    let config = load_config_from(&config_path)?;
+    app.manage(AppState {
+        config_path,
+        config: Mutex::new(config),
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub(super) fn get_index_folders(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    let config = state
+        .config
+        .lock()
+        .map_err(|error| format!("Could not read app configuration: {error}"))?;
+
+    Ok(config
+        .index_folders
+        .iter()
+        .map(|folder| folder.to_string_lossy().into_owned())
+        .collect())
+}
+
+#[tauri::command]
+pub(super) fn add_index_folder(
+    path: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    let folder = PathBuf::from(path)
+        .canonicalize()
+        .map_err(|error| format!("Could not open the selected folder: {error}"))?;
+    if !folder.is_dir() {
+        return Err("The selected path is not a folder.".to_string());
+    }
+
+    let mut config = state
+        .config
+        .lock()
+        .map_err(|error| format!("Could not update app configuration: {error}"))?;
+    let mut updated_config = config.clone();
+    add_folder(&mut updated_config, folder);
+    save_config_to(&state.config_path, &updated_config)
+        .map_err(|error| format!("Could not save app configuration: {error}"))?;
+    *config = updated_config;
+
+    Ok(config
+        .index_folders
+        .iter()
+        .map(|folder| folder.to_string_lossy().into_owned())
+        .collect())
+}
+
+#[tauri::command]
+pub(super) fn remove_index_folder(
+    path: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    let mut config = state
+        .config
+        .lock()
+        .map_err(|error| format!("Could not update app configuration: {error}"))?;
+    let mut updated_config = config.clone();
+    updated_config
+        .index_folders
+        .retain(|folder| folder.to_string_lossy() != path);
+    save_config_to(&state.config_path, &updated_config)
+        .map_err(|error| format!("Could not save app configuration: {error}"))?;
+    *config = updated_config;
+
+    Ok(config
+        .index_folders
+        .iter()
+        .map(|folder| folder.to_string_lossy().into_owned())
+        .collect())
+}
+
+#[tauri::command]
+pub(super) async fn search_files(
+    query: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<SearchResult>, String> {
+    let folders = state
+        .config
+        .lock()
+        .map_err(|error| format!("Could not read app configuration: {error}"))?
+        .index_folders
+        .clone();
+    let query = query.trim().to_string();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    tokio::task::spawn_blocking(move || search_by_name(&folders, &query))
+        .await
+        .map_err(|error| format!("File search failed: {error}"))
+}

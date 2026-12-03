@@ -18,16 +18,7 @@ pub fn cosine_similarity(vec_a: &[f32], vec_b: &[f32]) -> f32 {
 use crate::db::Database;
 
 pub fn retrieve(db: &Database, query_embedding: &[f32], top_k: usize) -> anyhow::Result<Vec<RetrievalResult>> {
-    let fragments = db.search_fragments(query_embedding, top_k)?;
-    
-    let results: Vec<RetrievalResult> = fragments.into_iter().map(|f| {
-        RetrievalResult {
-            chunk_id: f.content, // Using content as ID for now, or we could use an actual ID
-            score: 1.0, // The distance is already handled by the SQL ORDER BY
-        }
-    }).collect();
-
-    Ok(results)
+    Ok(db.search_fragments(query_embedding, top_k)?)
 }
 
 #[cfg(test)]

@@ -12,12 +12,8 @@ use tokio::sync::mpsc;
 use walkdir::WalkDir;
 
 use crate::db::Database;
-<<<<<<< HEAD
-// NOTE: FileMetadata must derive Clone (#[derive(Clone, ...)]).
-use crate::models::FileMetadata;
-=======
 use sha2::{Sha256, Digest};
->>>>>>> origin/main
+        main
 
 pub struct ProgressUpdate {
     /// Number of files visited so far (not necessarily indexed).
@@ -42,25 +38,11 @@ impl Scanner {
         }
     }
 
-<<<<<<< HEAD
-    /// Streams the file through SHA-256 instead of loading it all into memory.
-    pub fn calculate_hash(&self, path: &Path) -> Result<String> {
-        let mut file = std::fs::File::open(path)?;
-        let mut hasher = Sha256::new();
-        let mut buf = [0u8; 64 * 1024];
-        loop {
-            let n = file.read(&mut buf)?;
-            if n == 0 {
-                break;
-            }
-            hasher.update(&buf[..n]);
-        }
-=======
     pub fn calculate_hash(&self, path: &std::path::Path) -> Result<String> {
         let bytes = std::fs::read(path)?;
         let mut hasher = Sha256::new();
         hasher.update(&bytes);
->>>>>>> origin/main
+        main
         Ok(format!("{:x}", hasher.finalize()))
     }
 
@@ -111,7 +93,6 @@ impl Scanner {
                 }
             };
 
-<<<<<<< HEAD
             if !e.file_type().is_file() {
                 continue;
             }
@@ -196,7 +177,6 @@ impl Scanner {
                         // Content changed: drop stale fragments and re-index.
                         if let Some(id) = m.id {
                             let _ = db.delete_fragments_by_file_id(id);
-=======
                         match e.metadata() {
                             Ok(meta) => {
                                 if meta.len() <= max_file_size_bytes {
@@ -278,7 +258,7 @@ impl Scanner {
                                     error!("Skipping file {:?} - Error: {}", path, err);
                                 }
                             }
->>>>>>> origin/main
+        origin/main
                         }
                         m.status = "pending_indexing".to_string();
                     }
@@ -329,13 +309,15 @@ impl Scanner {
             }
         }
 
-        // Handle removed files
-        let all_files = db.get_all_files().unwrap_or_default();
-        for meta in all_files {
-            if !seen_paths.contains(&meta.path) {
+        // Handle removed files, scoped to this root only. Path::starts_with
+        // compares whole path components, so "/a/docs2" is not under "/a/docs".
+        // delete_file also removes the file's fragments.
+        for meta in db.get_all_files().unwrap_or_default() {
+            if Path::new(&meta.path).starts_with(root) && !seen_paths.contains(&meta.path) {
                 if let Some(id) = meta.id {
-                    let _ = db.delete_fragments_by_file_id(id);
-                    // Optionally delete from DB too, but for now just cleanup fragments
+                    if let Err(err) = db.delete_file(id) {
+                        error!("Failed to remove {:?} from the index: {}", meta.path, err);
+                    }
                 }
             }
         }
@@ -353,14 +335,12 @@ impl Scanner {
         !exclusions.iter().any(|ex| name == ex.as_str())
     }
 
-<<<<<<< HEAD
     fn is_supported_extension(extension: &str) -> bool {
         matches!(
             extension.to_lowercase().as_str(),
             "pdf" | "docx" | "txt" | "md" | "json" | "csv"
         )
     }
-=======
     fn is_supported_extension(extension: String) -> bool {
         match extension.to_lowercase().as_str() {
             "pdf" | "docx" | "txt" | "md" | "json" | "csv" => true,
@@ -368,24 +348,21 @@ impl Scanner {
         }
     }
 
-    fn get_owner(path: &std::path::Path) -> Option<String> {
+    fn get_owner(path: &Path) -> Option<String> {
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;
-            if let Ok(meta) = std::fs::metadata(path) {
-                let uid = meta.uid();
-                return Some(uid.to_string());
-            }
-            None
+            std::fs::metadata(path).ok().map(|m| m.uid().to_string())
         }
 
-        #[cfg(windows)]
+        #[cfg(not(unix))]
         {
+            let _ = path;
             None
         }
     }
 }
->>>>>>> origin/main
+        origin/main
 
     #[cfg(unix)]
     fn get_owner(path: &Path) -> Option<String> {
@@ -433,6 +410,11 @@ mod tests {
         assert!(Scanner::should_include(walk_root, &exclusions));
     }
 
+        assert!(!Scanner::should_include(git_dir, &exclusions));
+        assert!(Scanner::should_include(github_dir, &exclusions)); // no substring false positive
+        assert!(Scanner::should_include(readme, &exclusions));
+        assert!(Scanner::should_include(walk_root, &exclusions));
+    }
 
     #[tokio::test]
     async fn test_scan_directory_respects_exclusions() {

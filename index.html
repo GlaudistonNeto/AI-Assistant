@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101522" />
+    <title>AI Assistant</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand-mark" aria-hidden="true">A</div>
+        <div>
+          <p class="eyebrow">LOCAL KNOWLEDGE</p>
+          <h1>AI Assistant</h1>
+        </div>
+        <span class="privacy-badge"><span></span> On-device search</span>
+      </header>
+
+      <main>
+        <section class="intro">
+          <p class="eyebrow">YOUR FILES, WITHIN REACH</p>
+          <h2>Find what you need.</h2>
+          <p>Search filenames in folders you choose. Your folder list stays on this device.</p>
+        </section>
+
+        <section class="panel folders-panel" aria-labelledby="folders-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">SEARCH LOCATIONS</p>
+              <h3 id="folders-title">Your folders</h3>
+            </div>
+            <button id="add-folder" class="button button-secondary" type="button">
+              <span aria-hidden="true">+</span> Add folder
+            </button>
+          </div>
+          <ul id="folder-list" class="folder-list"></ul>
+          <p id="folder-empty" class="empty-note">Add a folder to search its files.</p>
+        </section>
+
+        <section class="panel search-panel" aria-labelledby="search-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">FILE SEARCH</p>
+              <h3 id="search-title">Search by filename</h3>
+            </div>
+          </div>
+          <form id="search-form" class="search-form">
+            <label class="sr-only" for="query">Search filenames</label>
+            <input id="query" name="query" type="search" placeholder="Try a filename or keyword..." autocomplete="off" />
+            <button class="button button-primary" type="submit">Search</button>
+          </form>
+          <p id="status" class="status" role="status" aria-live="polite"></p>
+          <ul id="results" class="results-list"></ul>
+        </section>
+      </main>
+      <footer>Files are searched locally on your computer.</footer>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

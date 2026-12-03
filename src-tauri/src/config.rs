@@ -3,18 +3,30 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub fn load_config() -> AppConfig {
-    let config_path = Path::new("config.json");
-    if let Ok(content) = fs::read_to_string(config_path) {
-        if let Ok(config) = serde_json::from_str::<AppConfig>(&content) {
-            return config;
-        }
-    }
-    AppConfig::default()
+    load_config_from(Path::new("config.json")).unwrap_or_default()
 }
 
 pub fn save_config(config: &AppConfig) -> anyhow::Result<()> {
+    save_config_to(Path::new("config.json"), config)
+}
+
+pub fn load_config_from(path: &Path) -> anyhow::Result<AppConfig> {
+    match fs::read_to_string(path) {
+        Ok(content) => Ok(serde_json::from_str(&content)?),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(AppConfig::default()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub fn save_config_to(path: &Path, config: &AppConfig) -> anyhow::Result<()> {
+    if let Some(parent) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        fs::create_dir_all(parent)?;
+    }
     let content = serde_json::to_string_pretty(config)?;
-    fs::write("config.json", content)?;
+    fs::write(path, content)?;
     Ok(())
 }
 
@@ -60,5 +72,18 @@ mod tests {
         config.index_folders.push(PathBuf::from("/test/path"));
         clear_index_folders(&mut config);
         assert!(config.index_folders.is_empty());
+    }
+
+    #[test]
+    fn test_config_persists_to_custom_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings").join("config.json");
+        let config = AppConfig::default();
+
+        save_config_to(&path, &config).unwrap();
+        let loaded = load_config_from(&path).unwrap();
+
+        assert_eq!(loaded.index_folders, config.index_folders);
+        assert_eq!(loaded.max_file_size_mb, config.max_file_size_mb);
     }
 }
