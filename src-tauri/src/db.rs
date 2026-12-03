@@ -165,10 +165,18 @@ impl Database {
         Ok(())
     }
 
-    pub fn delete_file(&self, file_id: i64) -> Result<()> {
-        // Fragments reference file_metadata, so they must go first.
-        let tx = self.conn.unchecked_transaction()?;
-        tx.execute(
+    pub fn get_fragments_by_file_id(&self, file_id: i64) -> Result<Vec<Fragment>> {
+        let sql = format!(
+            "SELECT {} FROM fragments WHERE file_id = ?1",
+            FRAGMENT_COLUMNS
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map([file_id], row_to_fragment)?;
+        rows.collect()
+    }
+
+    pub fn delete_fragments_by_file_id(&self, file_id: i64) -> Result<()> {
+        self.conn.execute(
             "DELETE FROM fragments WHERE file_id = ?1",
             params![file_id],
         )?;
@@ -182,6 +190,27 @@ impl Database {
         Ok(())
     }
 
+    pub fn search_fragments(&self, query_vector: &[f32], top_k: usize) -> Result<Vec<Fragment>> {
+        let neighbours = {
+            let index = self.index.lock().unwrap();
+            index.search(query_vector, top_k, HNSW_EF_SEARCH.max(top_k))
+        };
+
+        // Neighbours come back ordered by distance; keep that order.
+        let sql = format!("SELECT {} FROM fragments WHERE id = ?1", FRAGMENT_COLUMNS);
+        let mut stmt = self.conn.prepare(&sql)?;
+
+        let mut results = Vec::with_capacity(neighbours.len());
+        for n in neighbours {
+            let mut rows = stmt.query_map([n.d_id as i64], row_to_fragment)?;
+            if let Some(fragment) = rows.next() {
+                results.push(fragment?);
+            }
+        }
+        Ok(if results.is_empty() { None } else { Some(results[0].clone()) })
+    }
+
+       main
     pub fn delete_fragments_by_file_id(&self, file_id: i64) -> Result<()> {
         self.conn.execute(
             "DELETE FROM fragments WHERE file_id = ?1",
