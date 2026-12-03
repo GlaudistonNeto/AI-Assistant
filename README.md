@@ -24,6 +24,40 @@ A local desktop application for Windows designed for efficient file search and G
 2. Configure the indexing folders in the `config.json` file.
 3. Run the application to start searching your local documents.
 
+## Desktop development and Windows build
+
+The desktop app is built with Tauri 2 and Vite. Install Node.js and Rust, then run:
+
+```bash
+npm ci
+npm run tauri:dev
+```
+
+The current desktop UI lets you choose local folders and search filenames inside
+them. Folder settings are stored in the operating system's per-user app-data
+directory. Semantic search and Ollama responses are not yet exposed in the UI.
+
+To create a Windows installer locally, run `npm ci` and `npm run tauri:build`
+on Windows with the Microsoft C++ Build Tools, the Rust MSVC toolchain, and
+WebView2 installed. This produces an NSIS installer under
+`target/release/bundle/nsis/`. The manual or tagged GitHub Actions workflow
+builds the installer on a Windows runner and uploads it as an artifact.
+
+On Ubuntu, the standalone Windows executable can also be cross-compiled with
+`cargo-xwin`:
+
+```bash
+sudo apt install clang lld llvm
+rustup target add x86_64-pc-windows-msvc
+cargo install --locked cargo-xwin
+npm ci
+npm run tauri:build -- --runner cargo-xwin --target x86_64-pc-windows-msvc --no-bundle --ci
+```
+
+The resulting `ai-assistant.exe` is written to
+`target/x86_64-pc-windows-msvc/release/`. Windows needs the WebView2 Runtime to
+launch the app.
+
 ---
 
 # AI-Assistant (PT-BR)

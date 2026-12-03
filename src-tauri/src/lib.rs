@@ -10,3 +10,20 @@ pub mod rag;
 pub mod retrieval;
 pub mod scanner;
 pub mod search;
+
+#[cfg(feature = "desktop")]
+mod desktop;
+
+#[cfg(feature = "desktop")]
+pub fn run() -> tauri::Result<()> {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(desktop::initialize)
+        .invoke_handler(tauri::generate_handler![
+            desktop::get_index_folders,
+            desktop::add_index_folder,
+            desktop::remove_index_folder,
+            desktop::search_files
+        ])
+        .run(tauri::generate_context!())
+}

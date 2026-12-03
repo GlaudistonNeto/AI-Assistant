@@ -9,27 +9,36 @@ edition = "2021"
 name = "ai_assistant_lib"
 crate-type = ["lib", "cdylib", "staticlib"]
 
+[[bin]]
+name = "ai-assistant"
+path = "src/main.rs"
+required-features = ["desktop"]
+
 [features]
 default = []
-desktop = ["dep:tauri"]
+desktop = ["dep:tauri", "dep:tauri-plugin-dialog"]
 
 [dependencies]
 anyhow = "1"
 async-trait = "0.1"
 log = "0.4"
-ollama-rs = "0.1"
+ollama-rs = { version = "0.1", default-features = false, features = ["rustls"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
-hnsw_rs = "0.1"
-ordered-float = "3.0"
+# Upstream hnsw_rs uses the wrong C ABI length type on Windows.
+hnsw_rs = { path = "../vendor/hnsw_rs" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
-tauri = { version = "2", optional = true }
+tauri = { version = "2", optional = true , features = [] }
+tauri-plugin-dialog = { version = "2", optional = true }
 tokio = { version = "1", features = ["full"] }
 url = "2"
 uuid = { version = "1.29.3", features = ["v4"] }
 walkdir = "2.4"
     sha2 = "0.10"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
 
 [dev-dependencies]
 tempfile = "3"
