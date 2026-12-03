@@ -15,6 +15,12 @@ A local desktop application for Windows designed for efficient file search and G
 
 ## How to Use
 1. Install [Ollama](https://ollama.com/) and download the necessary models (`nomic-embed-text` and `llama3`).
+   - To run Ollama, ensure the service is active.
+   - Run the following commands to pull the required models:
+     ```bash
+     ollama pull nomic-embed-text
+     ollama pull llama3
+     ```
 2. Configure the indexing folders in the `config.json` file.
 3. Run the application to start searching your local documents.
 
@@ -37,5 +43,11 @@ Um aplicativo desktop local para Windows projetado para busca eficiente de arqui
 
 ## Como Usar
 1. Instale o [Ollama](https://ollama.com/) e baixe os modelos necessários (`nomic-embed-text` e `llama3`).
+   - Para rodar o Ollama, certifique-se de que o serviço esteja ativo.
+   - Execute os seguintes comandos para baixar os modelos necessários:
+     ```bash
+     ollama pull nomic-embed-text
+     ollama pull llama3
+     ```
 2. Configure as pastas de indexação no arquivo `config.json`.
 3. Execute o aplicativo para começar a pesquisar seus documentos locais.

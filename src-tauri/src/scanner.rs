@@ -12,8 +12,12 @@ use tokio::sync::mpsc;
 use walkdir::WalkDir;
 
 use crate::db::Database;
+<<<<<<< HEAD
 // NOTE: FileMetadata must derive Clone (#[derive(Clone, ...)]).
 use crate::models::FileMetadata;
+=======
+use sha2::{Sha256, Digest};
+>>>>>>> origin/main
 
 pub struct ProgressUpdate {
     /// Number of files visited so far (not necessarily indexed).
@@ -38,6 +42,7 @@ impl Scanner {
         }
     }
 
+<<<<<<< HEAD
     /// Streams the file through SHA-256 instead of loading it all into memory.
     pub fn calculate_hash(&self, path: &Path) -> Result<String> {
         let mut file = std::fs::File::open(path)?;
@@ -50,6 +55,12 @@ impl Scanner {
             }
             hasher.update(&buf[..n]);
         }
+=======
+    pub fn calculate_hash(&self, path: &std::path::Path) -> Result<String> {
+        let bytes = std::fs::read(path)?;
+        let mut hasher = Sha256::new();
+        hasher.update(&bytes);
+>>>>>>> origin/main
         Ok(format!("{:x}", hasher.finalize()))
     }
 
@@ -83,6 +94,8 @@ impl Scanner {
             .into_iter()
             .filter_entry(|e| Self::should_include(e, exclusions));
 
+        let mut seen_paths = std::collections::HashSet::new();
+
         for entry in walker {
             // Bail out entirely on cancel: a partial scan must not trigger
             // the "removed files" cleanup below.
@@ -98,6 +111,7 @@ impl Scanner {
                 }
             };
 
+<<<<<<< HEAD
             if !e.file_type().is_file() {
                 continue;
             }
@@ -182,6 +196,89 @@ impl Scanner {
                         // Content changed: drop stale fragments and re-index.
                         if let Some(id) = m.id {
                             let _ = db.delete_fragments_by_file_id(id);
+=======
+                        match e.metadata() {
+                            Ok(meta) => {
+                                if meta.len() <= max_file_size_bytes {
+                                    let ext = path.extension().unwrap_or_default().to_string_lossy().to_string();
+                                    if Self::is_supported_extension(ext.clone()) {
+                                        let hash = match self.calculate_hash(&path) {
+                                            Ok(h) => h,
+                                            Err(e) => {
+                                                error!("Failed to calculate hash for {:?}: {}", path, e);
+                                                "".to_string()
+                                            }
+                                        };
+
+                                        let current_path_str = path.to_string_lossy().to_string();
+                                        seen_paths.insert(current_path_str.clone());
+
+                                        let existing_meta = match db.get_file_by_path(&current_path_str) {
+                                            Ok(existing_meta) => existing_meta,
+                                            Err(err) => {
+                                                error!("Failed to read metadata for {:?}: {}", current_path_str, err);
+                                                continue;
+                                            }
+                                        };
+
+                                        if let Some(existing_meta) = existing_meta {
+                                            if existing_meta.hash != hash || existing_meta.last_modified != meta.modified().ok().map(|t| format!("{:?}", t)).unwrap_or_default() {
+                                                // File modified
+                                                if let Some(id) = existing_meta.id {
+                                                    let _ = db.delete_fragments_by_file_id(id);
+                                                }
+                                                
+                                                let mut updated_meta = existing_meta;
+                                                updated_meta.hash = hash;
+                                                updated_meta.last_modified = meta.modified().ok().map(|t| format!("{:?}", t)).unwrap_or_default();
+                                                updated_meta.status = "pending_indexing".to_string();
+                                                
+                                                if let Err(err) = db.insert_or_update_file(&updated_meta) {
+                                                    error!("Failed to update metadata for {:?}: {}", current_path_str, err);
+                                                } else {
+                                                    results.push(updated_meta);
+                                                }
+                                            } else {
+                                                // File already indexed and unchanged
+                                                results.push(existing_meta);
+                                            }
+                                        } else {
+                                            // File new
+                                            let file_meta = FileMetadata {
+                                                id: None,
+                                                path: current_path_str.clone(),
+                                                name: path.file_name().unwrap_or_default().to_string_lossy().to_string(),
+                                                size: meta.len(),
+                                                extension: ext,
+                                                permissions: format!("{:?}", meta.permissions()),
+                                                owner: Self::get_owner(&path),
+                                                last_modified: meta.modified().ok().map(|t| format!("{:?}", t)).unwrap_or_default(),
+                                                hash,
+                                                status: "pending_indexing".to_string(),
+                                                is_supported: true,
+                                            };
+
+                                            if let Err(err) = db.insert_or_update_file(&file_meta) {
+                                                error!("Failed to save metadata for {:?}: {}", current_path_str, err);
+                                            } else {
+                                                results.push(file_meta);
+                                            }
+                                        }
+                                    } else {
+                                        error!("Skipping file {:?} - extension .{} not supported", path, path.extension().unwrap_or_default().to_string_lossy());
+                                    }
+                                } else {
+                                    error!("Skipping file {:?} - size {} exceeds limit", path, meta.len());
+                                }
+                            }
+                            Err(err) => {
+                                if err.io_error().map(|io_err| io_err.kind()) == Some(std::io::ErrorKind::PermissionDenied) {
+                                    error!("Skipping file {:?} - Permission denied", path);
+                                } else {
+                                    error!("Skipping file {:?} - Error: {}", path, err);
+                                }
+                            }
+>>>>>>> origin/main
                         }
                         m.status = "pending_indexing".to_string();
                     }
@@ -232,6 +329,17 @@ impl Scanner {
             }
         }
 
+        // Handle removed files
+        let all_files = db.get_all_files().unwrap_or_default();
+        for meta in all_files {
+            if !seen_paths.contains(&meta.path) {
+                if let Some(id) = meta.id {
+                    let _ = db.delete_fragments_by_file_id(id);
+                    // Optionally delete from DB too, but for now just cleanup fragments
+                }
+            }
+        }
+
         Ok(results)
     }
 
@@ -245,12 +353,39 @@ impl Scanner {
         !exclusions.iter().any(|ex| name == ex.as_str())
     }
 
+<<<<<<< HEAD
     fn is_supported_extension(extension: &str) -> bool {
         matches!(
             extension.to_lowercase().as_str(),
             "pdf" | "docx" | "txt" | "md" | "json" | "csv"
         )
     }
+=======
+    fn is_supported_extension(extension: String) -> bool {
+        match extension.to_lowercase().as_str() {
+            "pdf" | "docx" | "txt" | "md" | "json" | "csv" => true,
+            _ => false,
+        }
+    }
+
+    fn get_owner(path: &std::path::Path) -> Option<String> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if let Ok(meta) = std::fs::metadata(path) {
+                let uid = meta.uid();
+                return Some(uid.to_string());
+            }
+            None
+        }
+
+        #[cfg(windows)]
+        {
+            None
+        }
+    }
+}
+>>>>>>> origin/main
 
     #[cfg(unix)]
     fn get_owner(path: &Path) -> Option<String> {
@@ -297,6 +432,7 @@ mod tests {
         assert!(Scanner::should_include(readme, &exclusions));
         assert!(Scanner::should_include(walk_root, &exclusions));
     }
+
 
     #[tokio::test]
     async fn test_scan_directory_respects_exclusions() {
