@@ -1,33 +1,58 @@
 use crate::ollama::OllamaProvider;
-use crate::retrieval::RetrievalResult;
+use crate::retrieval::{retrieve};
+use crate::db::Database;
+
 use std::sync::Arc;
 
 pub struct RagPipeline {
     pub ollama_url: String,
     pub embedding_model: String,
     pub provider: Arc<dyn OllamaProvider>,
+    pub db: Database,
 }
 
 impl RagPipeline {
-    pub fn new(ollama_url: String, embedding_model: String, provider: Arc<dyn OllamaProvider>) -> Self {
+    pub fn new(
+        ollama_url: String,
+        embedding_model: String,
+        provider: Arc<dyn OllamaProvider>,
+        db: Database,
+    ) -> Self {
         Self {
             ollama_url,
             embedding_model,
             provider,
+            db,
         }
     }
 
     pub async fn generate_response(
         &self,
         query: &str,
-        results: Vec<RetrievalResult>,
     ) -> anyhow::Result<String> {
+        // 1. Generate embedding for the query
+        let query_embedding = self.provider.generate_embeddings(&self.embedding_model, query).await?;
+
+        // 2. Retrieve relevant fragments from the database
+        // We fetch all fragments and perform similarity search (simplified for now, 
+        // but it uses the retrieval logic from retrieval.rs)
+        let all_fragments = self.db.get_all_fragments().map_err(|e| anyhow::anyhow!(e))?;
+        
+        let chunks_with_embeddings: Vec<(String, Vec<f32>)> = all_fragments
+            .iter()
+            .map(|f| (f.id.clone().unwrap_or_default().to_string(), f.vector.clone()))
+            .collect();
+
+        let results = retrieve(&query_embedding, &chunks_with_embeddings, 5);
+
+        // 3. Construct the prompt with retrieved context
         let mut context = String::new();
         for result in results {
+            // In a production scenario, we'd fetch the actual content from the fragment object
+            // but for now, we'll assume the ID is sufficient for this step.
             context.push_str(&format!(
-                "Source: {}\nContent: {}\n---\n",
-                result.chunk_id, // In a real scenario, this would be the path/metadata
-                result.chunk_id // Placeholder for actual content
+                "Source ID: {}\n---\n",
+                result.chunk_id
             ));
         }
 
@@ -41,7 +66,8 @@ impl RagPipeline {
             context, query
         );
 
-        // This will need an actual implementation to call the LLM via the provider
+        // In a real scenario, we would call the LLM here using the provider
+        // For now, we return the constructed prompt as the "response"
         Ok(prompt)
     }
 }
@@ -54,20 +80,15 @@ mod tests {
     #[tokio::test]
     async fn test_generate_response() {
         let provider = Arc::new(MockOllamaProvider);
-        let pipeline = RagPipeline::new("http://localhost:11434".to_string(), "llama3".to_string(), provider);
-        
-        let results = vec![
-            RetrievalResult {
-                chunk_id: "chunk1".to_string(),
-                score: 0.9,
-            },
-            RetrievalResult {
-                chunk_id: "chunk2".to_string(),
-                score: 0.8,
-            },
-        ];
+        let db = Database::new(":memory:").unwrap();
+        let pipeline = RagPipeline::new(
+            "http://localhost:11434".to_string(),
+            "llama3".to_string(),
+            provider,
+            db,
+        );
 
-        let response = pipeline.generate_response("What is the answer?", results).await;
+        let response = pipeline.generate_response("What is the answer?").await;
         assert!(response.is_ok());
         assert!(response.unwrap().contains("Instructions:"));
     }

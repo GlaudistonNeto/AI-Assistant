@@ -1,4 +1,4 @@
-use anyhow::Result;
+use crate::fragmentation::{fragment_text, FragmentationStrategy};
 use crate::models::{FileMetadata, Fragment};
 use crate::db::Database;
 use crate::ollama::OllamaProvider;
@@ -13,7 +13,12 @@ impl<'db> Indexer<'db> {
         Self { db, ollama }
     }
 
-    pub async fn index_file(&self, file_meta: &FileMetadata) -> Result<()> {
+    pub async fn index_file(&self, file_meta: &FileMetadata) -> anyhow::Result<()> {
+        if file_meta.status != "pending_indexing" {
+            log::info!("Skipping file {:?} - status is {}", file_meta.path, file_meta.status);
+            return Ok(());
+        }
+
         // 1. Extract Text
         let content = self.extract_text(&file_meta.path)?;
         
@@ -37,30 +42,31 @@ impl<'db> Indexer<'db> {
             self.db.insert_fragment(&fragment)?;
         }
 
+        // Update status to indexed
+        let mut updated_meta = file_meta.clone();
+        updated_meta.status = "indexed".to_string();
+        self.db.insert_or_update_file(&updated_meta)?;
 
         Ok(())
     }
 
-    fn extract_text(&self, path: &str) -> Result<String> {
+    fn extract_text(&self, path: &str) -> anyhow::Result<String> {
         Ok(std::fs::read_to_string(path)?)
     }
 
     fn fragment_text(&self, text: &str) -> Vec<String> {
-        // Simple chunking logic: split by paragraph or fixed size
-        // In a real app, this would be more sophisticated (e.g., recursive character splitting)
-        let mut chunks = Vec::new();
-        let mut current_chunk = String::new();
-        let max_chunk_size = 500;
-
-        for line in text.split_inclusive('\n') {
-            if !current_chunk.is_empty() && current_chunk.len() + line.len() > max_chunk_size {
-                chunks.push(std::mem::take(&mut current_chunk));
-            }
-            current_chunk.push_str(line);
-        }
-        if !current_chunk.is_empty() {
-            chunks.push(current_chunk);
-        }
-        chunks
+        fragment_text(
+            text,
+            FragmentationStrategy::RecursiveCharacter(
+                vec!["\n\n".to_string(), "\n".to_string(), ". ".to_string(), " ".to_string()],
+                500,
+                20,
+            ),
+            20,
+            std::collections::HashMap::new(),
+        )
+        .into_iter()
+        .map(|chunk| chunk.text)
+        .collect()
     }
 }

@@ -163,6 +163,67 @@ impl Database {
         Ok(())
     }
 
+<<<<<<< HEAD
+    pub fn delete_file(&self, file_id: i64) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM file_metadata WHERE id = ?1",
+            params![file_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_fragments_by_file_id(&self, file_id: i64) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM fragments WHERE file_id = ?1",
+            params![file_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_all_fragments(&self) -> Result<Vec<Fragment>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, file_id, content, vector, page, section, last_modified FROM fragments"
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(Fragment {
+                id: Some(row.get(0)?),
+                file_id: row.get(1)?,
+                content: row.get(2)?,
+                vector: {
+                    let bytes: Vec<u8> = row.get(3)?;
+                    decode_vector(&bytes)?
+                },
+                page: row.get(4)?,
+                section: row.get(5)?,
+                last_modified: row.get(6)?,
+            })
+        })?;
+
+        rows.collect()
+    }
+
+    pub fn get_file_by_path(&self, path: &str) -> Result<Option<FileMetadata>> {
+        let mut stmt = self.conn.prepare("SELECT id, path, name, size, extension, permissions, owner, last_modified, hash, status, is_supported FROM file_metadata WHERE path = ?1")?;
+        let rows = stmt.query_map([path], |row| {
+            Ok(FileMetadata {
+                id: Some(row.get(0)?),
+                path: row.get(1)?,
+                name: row.get(2)?,
+                size: row.get::<_, i64>(3)? as u64,
+                extension: row.get(4)?,
+                permissions: row.get(5)?,
+                owner: row.get(6)?,
+                last_modified: row.get(7)?,
+                hash: row.get(8)?,
+                status: row.get(9)?,
+                is_supported: row.get::<_, i64>(10)? != 0,
+            })
+        })?;
+
+        let mut results = Vec::new();
+        for row in rows {
+            results.push(row?);
+=======
     pub fn get_fragments_by_file_id(&self, file_id: i64) -> Result<Vec<Fragment>> {
         let sql = format!(
             "SELECT {} FROM fragments WHERE file_id = ?1",
@@ -199,8 +260,9 @@ impl Database {
             if let Some(fragment) = rows.next() {
                 results.push(fragment?);
             }
+>>>>>>> origin/main
         }
-        Ok(results)
+        Ok(if results.is_empty() { None } else { Some(results[0].clone()) })
     }
 
     pub fn delete_fragments_by_file_id(&self, file_id: i64) -> Result<()> {
