@@ -84,9 +84,27 @@ impl Database {
         Ok(())
     }
 
-    pub fn get_fragments_by_file_id(&self, file_id: i64) -> Result<Vec<Fragment>> {
-        let mut stmt = self.conn.prepare("SELECT id, file_id, content, vector, page, section, last_modified FROM fragments WHERE file_id = ?1")?;
-        let rows = stmt.query_map([file_id], |row| {
+    pub fn delete_file(&self, file_id: i64) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM file_metadata WHERE id = ?1",
+            params![file_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_fragments_by_file_id(&self, file_id: i64) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM fragments WHERE file_id = ?1",
+            params![file_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_all_fragments(&self) -> Result<Vec<Fragment>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, file_id, content, vector, page, section, last_modified FROM fragments"
+        )?;
+        let rows = stmt.query_map([], |row| {
             Ok(Fragment {
                 id: Some(row.get(0)?),
                 file_id: row.get(1)?,
@@ -101,19 +119,7 @@ impl Database {
             })
         })?;
 
-        let mut results = Vec::new();
-        for row in rows {
-            results.push(row?);
-        }
-        Ok(results)
-    }
-
-    pub fn delete_fragments_by_file_id(&self, file_id: i64) -> Result<()> {
-        self.conn.execute(
-            "DELETE FROM fragments WHERE file_id = ?1",
-            params![file_id],
-        )?;
-        Ok(())
+        rows.collect()
     }
 
     pub fn get_file_by_path(&self, path: &str) -> Result<Option<FileMetadata>> {
