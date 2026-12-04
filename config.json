@@ -9,5 +9,29 @@
     "target"
   ],
   "ollama_url": "http://localhost:11434",
-  "embedding_model": "nomic-embed-text"
+  "embedding_model": "nomic-embed-text",
+  "agent_settings": {
+    "max_steps": 10,
+    "timeout_ms": 30000,
+    "default_model": "llama3"
+  },
+  "mcp_servers": {
+    "context7": {
+      "enabled": false,
+      "url": "http://localhost:8080"
+    },
+    "playwright": {
+      "enabled": false,
+      "url": "http://localhost:3000"
+    },
+    "grafana": {
+      "enabled": false,
+      "url": "http://localhost:3000"
+    },
+    "o-mine": {
+      "enabled": false,
+      "url": "http://localhost:3000"
+    }
+  },
+  "workspace_root": "/home/spike/AI-Assistant"
 }

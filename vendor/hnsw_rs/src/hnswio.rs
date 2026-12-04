@@ -576,7 +576,7 @@ impl <T:Serialize+DeserializeOwned+Clone+Sized+Send+Sync, D: Distance<T>+Send+Sy
         let datadim : usize = self.layer_indexed_points.get_data_dimension();
 
         let description = Description {
-               ///  value is 1 for Full 0 for Light
+               // value is 1 for Full 0 for Light
             dumpmode : dumpmode,
             max_nb_connection : self.get_max_nb_connection(),
             nb_layer : self.get_max_level() as u8,

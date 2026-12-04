@@ -1,0 +1,9 @@
+{
+  "default": {
+    "allowed_folders": [
+      "/home/spike/AI-Assistant"
+    ],
+    "instructions": "Default project instructions.",
+    "description": "Default workspace configuration."
+  }
+}
