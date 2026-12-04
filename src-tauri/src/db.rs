@@ -165,18 +165,10 @@ impl Database {
         Ok(())
     }
 
-    pub fn get_fragments_by_file_id(&self, file_id: i64) -> Result<Vec<Fragment>> {
-        let sql = format!(
-            "SELECT {} FROM fragments WHERE file_id = ?1",
-            FRAGMENT_COLUMNS
-        );
-        let mut stmt = self.conn.prepare(&sql)?;
-        let rows = stmt.query_map([file_id], row_to_fragment)?;
-        rows.collect()
-    }
-
-    pub fn delete_fragments_by_file_id(&self, file_id: i64) -> Result<()> {
-        self.conn.execute(
+    pub fn delete_file(&self, file_id: i64) -> Result<()> {
+        // Fragments reference file_metadata, so they must go first.
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
             "DELETE FROM fragments WHERE file_id = ?1",
             params![file_id],
         )?;
