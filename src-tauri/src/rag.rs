@@ -38,12 +38,12 @@ impl RagPipeline {
         // but it uses the retrieval logic from retrieval.rs)
         let all_fragments = self.db.get_all_fragments().map_err(|e| anyhow::anyhow!(e))?;
         
-        let _chunks_with_embeddings: Vec<(String, Vec<f32>)> = all_fragments
+        let chunks_with_embeddings: Vec<(String, Vec<f32>)> = all_fragments
             .iter()
             .map(|f| (f.id.clone().unwrap_or_default().to_string(), f.vector.clone()))
             .collect();
 
-        let results = retrieve(&self.db, &query_embedding, 5)?;
+        let results = retrieve(&query_embedding, &chunks_with_embeddings, 5);
 
         // 3. Construct the prompt with retrieved context
         let mut context = String::new();

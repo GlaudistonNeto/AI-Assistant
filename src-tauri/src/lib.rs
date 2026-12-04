@@ -10,7 +10,6 @@ pub mod rag;
 pub mod retrieval;
 pub mod scanner;
 pub mod search;
-pub mod mcp;
 
 #[cfg(feature = "desktop")]
 mod desktop;

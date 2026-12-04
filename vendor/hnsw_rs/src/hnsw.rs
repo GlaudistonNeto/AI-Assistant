@@ -392,7 +392,7 @@ impl <T:Clone+Send+Sync> Drop for PointIndexation<T> {
         log::trace!("dropping layers ...");
         for l in 0..=nb_level {
             let layer = &mut self.points_by_layer.write()[l as usize];
-            let _ = layer;
+            drop(layer);
         }
         log::debug!("clearing self.points_by_layer...");
         drop(self.points_by_layer.write());
@@ -570,7 +570,7 @@ impl<T:Clone+Send+Sync> PointIndexation<T> {
 
 
     /// get an iterator on the points stored in a given layer
-    pub fn get_layer_iterator(&self, layer : usize) -> IterPointLayer<'_, T> {
+    pub fn get_layer_iterator(&self, layer : usize) -> IterPointLayer<T> {
         IterPointLayer::new(&self, layer)
     }  // end of get_layer_iterator
 }  // end of impl PointIndexation
