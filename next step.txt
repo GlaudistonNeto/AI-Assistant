@@ -1,11 +1,6 @@
-Conforme o `prompt.md`, o próximo passo é a **Indexação**. 
+Next Steps:
 
-Inicie a implementação do sistema de indexação, que incluirá:
-
-1. Varredura de arquivos em pastas selecionadas.
-2. Extração de texto e metadados de formatos suportados.
-3. Fragmentação (chunking) de texto.
-4. Geração de embeddings locais usando Ollama.
-5. Persistência do índice (vetorial e textual) localmente
-
-Além disso, a documentação foi atualizada para incluir os comandos de configuração do Ollama.
+Integrate a real MCP library or implement the stdio/JSON-RPC transport logic.
+Update McpClient to handle real tools/list and tools/call requests.
+Implement the lifecycle management (connection, health checks, automatic restart).
+Integrate the discovery into a registry/cache as per the prompt.md requirements.

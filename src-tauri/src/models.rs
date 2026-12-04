@@ -2,12 +2,42 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct TextContent {
+    pub text: String,
+    pub metadata: std::collections::HashMap<String, String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AppConfig {
     pub index_folders: Vec<PathBuf>,
     pub max_file_size_mb: u64,
     pub exclusions: Vec<String>,
     pub ollama_url: String,
     pub embedding_model: String,
+    pub agent_settings: AgentSettings,
+    pub mcp_servers: std::collections::HashMap<String, McpServerConfig>,
+    pub workspace_root: String,
+    pub indexing_settings: IndexingSettings,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct AgentSettings {
+    pub max_steps: usize,
+    pub timeout_ms: u64,
+    pub default_model: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct McpServerConfig {
+    pub enabled: bool,
+    pub url: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct IndexingSettings {
+    pub chunk_size: usize,
+    pub chunk_overlap: usize,
+    pub separators: Vec<String>,
 }
 
 impl Default for AppConfig {
@@ -18,6 +48,18 @@ impl Default for AppConfig {
             exclusions: vec![".git".to_string(), "node_modules".to_string()],
             ollama_url: "http://localhost:11434".to_string(),
             embedding_model: "llama3".to_string(),
+            agent_settings: AgentSettings {
+                max_steps: 10,
+                timeout_ms: 30000,
+                default_model: "llama3".to_string(),
+            },
+            mcp_servers: std::collections::HashMap::new(),
+            workspace_root: "".to_string(),
+            indexing_settings: IndexingSettings {
+                chunk_size: 500,
+                chunk_overlap: 20,
+                separators: vec!["\n\n".to_string(), "\n".to_string(), ". ".to_string(), " ".to_string()],
+            },
         }
     }
 }

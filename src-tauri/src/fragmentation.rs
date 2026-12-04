@@ -44,9 +44,9 @@ pub fn fragment_text(
         FragmentationStrategy::RecursiveCharacter(separators, chunk_size, min_chunk_size) => {
             recursive_character_split(text, &separators, chunk_size, min_chunk_size)
                 .into_iter()
-                .map(|text| Chunk {
+                .map(|chunk_text| Chunk {
                     id: uuid::Uuid::new_v4().to_string(),
-                    text,
+                    text: chunk_text,
                     metadata: metadata.clone(),
                 })
                 .collect()
