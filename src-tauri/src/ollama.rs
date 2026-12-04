@@ -54,7 +54,7 @@ impl OllamaProvider for OllamaClient {
 
     async fn generate_completion(&self, model: &str, prompt: &str) -> Result<String> {
         let client = client_for_url(&self.url)?;
-        let request = ollama_rs::generation::completion::request::GenerationRequest::new(model.to_string(), prompt.to_string());
+        let request = GenerationRequest::new(model.to_string(), prompt.to_string());
         let res = client.generate(request).await?;
         Ok(res.response)
     }

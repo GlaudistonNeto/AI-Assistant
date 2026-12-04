@@ -33,15 +33,5 @@
       "url": "http://localhost:3000"
     }
   },
-  "workspace_root": "/home/spike/AI-Assistant",
-  "indexing_settings": {
-    "chunk_size": 500,
-    "chunk_overlap": 20,
-    "separators": [
-      "\n\n",
-      "\n",
-      ". ",
-      " "
-    ]
-  }
+  "workspace_root": "/home/spike/AI-Assistant"
 }
