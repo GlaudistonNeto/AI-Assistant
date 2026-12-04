@@ -1,16 +1,24 @@
 use crate::fragmentation::{fragment_text, FragmentationStrategy};
-use crate::models::{FileMetadata, Fragment};
+use crate::models::{FileMetadata, Fragment, AppConfig};
 use crate::db::Database;
 use crate::ollama::OllamaProvider;
+use crate::extractor::{DefaultExtractor, TextExtractor};
 
 pub struct Indexer<'db> {
     pub db: &'db Database,
     pub ollama: Box<dyn OllamaProvider>,
+    pub extractor: Box<dyn TextExtractor>,
+    pub config: AppConfig,
 }
 
 impl<'db> Indexer<'db> {
-    pub fn new(db: &'db Database, ollama: Box<dyn OllamaProvider>) -> Self {
-        Self { db, ollama }
+    pub fn new(db: &'db Database, ollama: Box<dyn OllamaProvider>, config: AppConfig) -> Self {
+        Self {
+            db,
+            ollama,
+            extractor: Box::new(DefaultExtractor::new()),
+            config,
+        }
     }
 
     pub async fn index_file(&self, file_meta: &FileMetadata) -> anyhow::Result<()> {
@@ -19,27 +27,32 @@ impl<'db> Indexer<'db> {
             return Ok(());
         }
 
+        log::info!("Indexing file: {:?}", file_meta.path);
+
         // 1. Extract Text
-        let content = self.extract_text(&file_meta.path)?;
+        let content_data = self.extractor.extract_text(std::path::Path::new(&file_meta.path))?;
         
         // 2. Fragment Text
-        let chunks = self.fragment_text(&content);
+        let chunks = self.fragment_text(&content_data.text);
 
         // 3. Generate Embeddings and Save
         for chunk in chunks {
-            let vector = self.ollama.generate_embeddings("llama3", &chunk).await?;
+            let vector = self.ollama.generate_embeddings(&self.config.embedding_model, &chunk.text).await?;
             
             let fragment = Fragment {
                 id: None,
-                file_id: file_meta.id.unwrap_or(0), // Assuming ID is set or handled
-                content: chunk,
+                file_id: file_meta.id.expect("File must have an ID before indexing"),
+                content: chunk.text,
                 vector,
-                page: None,
-                section: None,
+                page: chunk.metadata.get("page").and_then(|v| v.parse().ok()),
+                section: chunk.metadata.get("section").cloned(),
                 last_modified: file_meta.last_modified.clone(),
             };
 
-            self.db.insert_fragment(&fragment)?;
+            if let Err(e) = self.db.insert_fragment(&fragment) {
+                log::error!("Failed to insert fragment for {:?}: {}", file_meta.path, e);
+                // Continue with other chunks despite single failure
+            }
         }
 
         // Update status to indexed
@@ -47,26 +60,22 @@ impl<'db> Indexer<'db> {
         updated_meta.status = "indexed".to_string();
         self.db.insert_or_update_file(&updated_meta)?;
 
+        log::info!("Successfully indexed: {:?}", file_meta.path);
         Ok(())
     }
 
-    fn extract_text(&self, path: &str) -> anyhow::Result<String> {
-        Ok(std::fs::read_to_string(path)?)
-    }
-
-    fn fragment_text(&self, text: &str) -> Vec<String> {
+    fn fragment_text(&self, text: &str) -> Vec<crate::fragmentation::Chunk> {
+        let settings = &self.config.indexing_settings;
         fragment_text(
             text,
             FragmentationStrategy::RecursiveCharacter(
-                vec!["\n\n".to_string(), "\n".to_string(), ". ".to_string(), " ".to_string()],
-                500,
-                20,
+                settings.separators.clone(),
+                settings.chunk_size,
+                settings.chunk_overlap,
             ),
-            20,
+            settings.chunk_overlap,
             std::collections::HashMap::new(),
         )
-        .into_iter()
-        .map(|chunk| chunk.text)
-        .collect()
     }
 }
+
