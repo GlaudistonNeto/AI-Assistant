@@ -1,10 +1,13 @@
-use crate::mcp::types::{McpClient, McpContent, McpResponse, McpResult, McpTool, McpTransport};
+use crate::mcp::types::{McpClient, McpTool, McpTransport};
 use anyhow::{anyhow, bail, Context, Result};
 use serde_json::{json, Value};
-use std::io::{Read, Write};
 use std::time::Duration;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::process::ChildStdout;
 
 const MCP_JSONRPC_VERSION: &str = "2.0";
+// Confirm the current protocol revision in the MCP specification.
+const MCP_PROTOCOL_VERSION: &str = "2025-06-18";
 
 #[derive(Debug)]
 #[allow(dead_code)]
@@ -28,8 +31,32 @@ impl Default for LifecycleConfig {
     }
 }
 
+/// Reads stdout line by line until the response with the given id arrives.
+/// Notifications and server-initiated requests are skipped.
+async fn read_matching(reader: &mut BufReader<ChildStdout>, id: u64) -> Result<Value> {
+    let mut line = String::new();
+    loop {
+        line.clear();
+        if reader.read_line(&mut line).await? == 0 {
+            bail!("server closed stdout");
+        }
+        let Ok(v) = serde_json::from_str::<Value>(line.trim()) else {
+            continue; // not JSON (e.g. a stray log line)
+        };
+        if v.get("method").is_some() {
+            continue; // notification or request coming from the server
+        }
+        if v.get("id") == Some(&json!(id)) {
+            if let Some(err) = v.get("error") {
+                bail!("JSON-RPC error: {err}");
+            }
+            return Ok(v.get("result").cloned().unwrap_or(Value::Null));
+        }
+    }
+}
+
 impl McpClient {
-    fn lifecycle_config(&self) -> &LifecycleConfig {
+    fn lifecycle_config() -> &'static LifecycleConfig {
         static LIFECYCLE_CONFIG: std::sync::LazyLock<LifecycleConfig> =
             std::sync::LazyLock::new(LifecycleConfig::default);
         &LIFECYCLE_CONFIG
@@ -39,265 +66,166 @@ impl McpClient {
         if !self.config.enabled {
             return Ok(());
         }
-
         if self.process.is_some() {
             bail!("MCP server {} is already connected", self.server_id);
         }
 
+        let config = Self::lifecycle_config();
+        let mut attempts: u32 = 0;
+
+        loop {
+            let outcome: Result<()> = async {
+                self.spawn_process().await?;
+                self.initialize_connection().await?;
+                Ok(())
+            }
+            .await;
+
+            match outcome {
+                Ok(()) => break,
+                Err(e) => {
+                    let _ = self.disconnect().await; // kill any half-started process
+                    attempts += 1;
+                    if attempts > config.max_restart_attempts {
+                        bail!(
+                            "Failed to start MCP server {} after {} attempts: {}",
+                            self.server_id, attempts, e
+                        );
+                    }
+                    let delay = std::cmp::min(
+                        config.max_restart_delay,
+                        config.min_restart_delay * attempts,
+                    );
+                    println!(
+                        "[MCP {}] Start failed (attempt {}/{}). Retrying in {}ms",
+                        self.server_id, attempts, config.max_restart_attempts, delay.as_millis()
+                    );
+                    tokio::time::sleep(delay).await;
+                }
+            }
+        }
+
+        println!("[MCP {}] Connection initialized", self.server_id);
+        self.discover_tools().await?;
+        Ok(())
+    }
+
+    async fn spawn_process(&mut self) -> Result<()> {
         let (command, args) = match &self.config.transport {
             Some(McpTransport::Stdio { command, args, .. }) => (command.clone(), args.clone()),
             _ => bail!("MCP server {} not configured for stdio transport", self.server_id),
         };
 
-        let child = std::process::Command::new(&command)
+        // On Windows, npx is a .cmd shim.
+        let program = if cfg!(windows) && command == "npx" {
+            "npx.cmd".to_string()
+        } else {
+            command
+        };
+
+        // The child inherits this process's environment (including AI_ASSISTANT_ROOT if set).
+        let mut child = tokio::process::Command::new(&program)
             .args(&args)
-            .env("AI_ASSISTANT_ROOT", "/home/spike/AI-Assistant")
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
             .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null()) // never leave stderr undrained
+            .kill_on_drop(true)
             .spawn()
-            .with_context(|| format!("Failed to spawn MCP server: {}", command))?;
+            .with_context(|| format!("Failed to spawn MCP server: {program}"))?;
 
+        self.stdin = child.stdin.take();
+        self.stdout = child.stdout.take().map(BufReader::new);
         self.process = Some(child);
-        println!("[MCP {}] Server spawned successfully", self.server_id);
-
-        if let Err(e) = self.initialize_connection().await {
-            self.handle_initialization_error(&e).await?;
-        }
-
-        println!("[MCP {}] Connection initialized successfully", self.server_id);
-        self.discover_tools().await?;
-
+        println!("[MCP {}] Server spawned", self.server_id);
         Ok(())
+    }
+
+    async fn write_line(&mut self, msg: &Value) -> Result<()> {
+        let stdin = self.stdin.as_mut().ok_or_else(|| anyhow!("MCP server stdin is not available"))?;
+        stdin.write_all(serde_json::to_string(msg)?.as_bytes()).await?;
+        stdin.write_all(b"\n").await?;
+        stdin.flush().await?;
+        Ok(())
+    }
+
+    async fn notify(&mut self, method: &str, params: Value) -> Result<()> {
+        self.write_line(&json!({
+            "jsonrpc": MCP_JSONRPC_VERSION,
+            "method": method,
+            "params": params
+        }))
+        .await
+    }
+
+    async fn request(&mut self, method: &str, params: Value) -> Result<Value> {
+        self.next_id += 1;
+        let id = self.next_id;
+        self.write_line(&json!({
+            "jsonrpc": MCP_JSONRPC_VERSION,
+            "method": method,
+            "params": params,
+            "id": id
+        }))
+        .await?;
+
+        let timeout = Self::lifecycle_config().rpc_timeout;
+        let reader = self.stdout.as_mut().ok_or_else(|| anyhow!("MCP server stdout is not available"))?;
+
+        match tokio::time::timeout(timeout, read_matching(reader, id)).await {
+            Ok(result) => result.with_context(|| format!("MCP request '{method}' failed")),
+            Err(_) => bail!("MCP request '{method}' timed out after {}ms", timeout.as_millis()),
+        }
     }
 
     async fn initialize_connection(&mut self) -> Result<()> {
-        let request = json!({
-            "jsonrpc": MCP_JSONRPC_VERSION,
-            "method": "initialize",
-            "params": {
-                "roots": [{ "uri": "/workspace", "name": "AI Assistant Workspace" }]
-            },
-            "id": 1
-        });
-
-        let msg = serde_json::to_string(&request).map_err(|e| anyhow!("Failed to serialize: {}", e))?;
-        println!("[MCP {}] Initializing connection...", self.server_id);
-
-        let child = self.process.as_mut().ok_or_else(|| anyhow!("MCP server process not running"))?;
-        let stdin = child.stdin.as_mut().ok_or_else(|| anyhow!("MCP server stdin is not available"))?;
-
-        stdin.write_all(msg.as_bytes()).context("Failed to write initialize request")?;
-        stdin.write_all(b"\n")?;
-        stdin.flush()?;
-
-        let response = self.read_response().await.context("Failed to read initialize response")?;
-
-        if response.error.is_some() {
-            bail!("Initialize response error: {}", response.error.unwrap());
-        }
-
-        println!("[MCP {}] Initialized successfully", self.server_id);
-        Ok(())
-    }
-
-    /// Read and parse responses from the spawned MCP server process
-    async fn read_response(&mut self) -> Result<McpResponse> {
-        // Must take ownership of stdout, so we need &mut self
-        let child = self.process.as_mut().ok_or_else(|| anyhow!("MCP server process not running"))?;
-        
-        let mut stdout = child.stdout.take()
-            .ok_or_else(|| anyhow!("MCP server stdout was already taken or not available"))?;
-
-        let mut buffer = Vec::new();
-        
-        // Read all available data from stdout
-        match stdout.read_to_end(&mut buffer) {
-            Ok(bytes_read) => {
-                if bytes_read == 0 && buffer.is_empty() {
-                    bail!("No response received from MCP server");
-                }
-            }
-            Err(e) => return Err(anyhow!("Failed to read from server stdout: {}", e)),
-        }
-
-        // Parse JSON-RPC messages - handle case where multiple messages might come in batch
-        let mut cursor = 0usize;
-        
-        loop {
-            if let Some(newline_pos) = buffer[cursor..].iter().position(|&b| b == b'\n') {
-                let message = &buffer[cursor..=cursor + newline_pos];
-                
-                match serde_json::from_slice::<McpResponse>(message) {
-                    Ok(response) => return Ok(response),
-                    Err(error) => {
-                        return Err(anyhow!("Failed to parse response: {}", error));
-                    }
-                }
-            } else if !buffer.is_empty() {
-                // No newline found but buffer has data - try parsing anyway
-                match serde_json::from_slice::<McpResponse>(&buffer) {
-                    Ok(response) => return Ok(response),
-                    Err(_) => bail!("Failed to parse response: incomplete message"),
-                }
-            } else if buffer.len() >= 65536 {
-                // Buffer too large, need more data
-                let mut additional = Vec::new();
-                match stdout.read_to_end(&mut additional) {
-                    Ok(bytes_read) => {
-                        if bytes_read == 0 && additional.is_empty() {
-                            bail!("Connection closed");
-                        }
-                        buffer.extend_from_slice(&additional);
-                    }
-                    Err(e) => return Err(anyhow!("Read error: {}", e)),
-                }
-            } else {
-                bail!("Empty or incomplete response");
-            }
-        }
-    }
-
-    async fn handle_initialization_error(&mut self, initial_error: &anyhow::Error) -> Result<()> {
-        println!("[MCP {}] Initialization failed: {}", self.server_id, initial_error);
-        bail!("Initialization failed after retry: {}", initial_error)
-    }
-
-    async fn send_tools_list(&mut self) -> Result<Vec<McpTool>> {
-        let request = json!({
-            "jsonrpc": MCP_JSONRPC_VERSION,
-            "method": "tools/list",
-            "params": {},
-            "id": 2
-        });
-
-        let msg = serde_json::to_string(&request).map_err(|e| anyhow!("Failed to serialize: {}", e))?;
-        println!("[MCP {}] Sending tools/list...", self.server_id);
-
-        let child = self.process.as_mut().ok_or_else(|| anyhow!("MCP server process not running"))?;
-        let stdin = child.stdin.as_mut().ok_or_else(|| anyhow!("MCP server stdin is not available"))?;
-
-        stdin.write_all(msg.as_bytes()).context("Failed to write tools/list request")?;
-        stdin.write_all(b"\n")?;
-        stdin.flush()?;
-
-        let response = self.read_response().await.context("Failed to read tools/list response")?;
-
-        if let Some(error) = &response.error {
-            bail!("Tools/list error: {}", error);
-        }
-
-        match &response.result {
-            Some(McpResult { content, is_error, .. }) => {
-                if is_error.is_some() {
-                    return Ok(Vec::new());
-                }
-                
-                let mut tools = Vec::new();
-                for item in content {
-                    if let McpContent::Text { text, .. } = item {
-                        let parsed: serde_json::Value = serde_json::from_str(text)
-                            .map_err(|e| anyhow!("Failed to parse tool schema: {}", e))?;
-                        
-                        let tool_name = parsed.get("name").and_then(|v| v.as_str()).unwrap_or("unknown");
-                        
-                        tools.push(McpTool {
-                            name: tool_name.to_string(),
-                            description: parsed.get("description")
-                                .and_then(|v| v.as_str())
-                                .map(|s| s.to_string())
-                                .unwrap_or_else(|| "".to_string()),
-                            input_schema: parsed.get("inputSchema")
-                                .cloned()
-                                .unwrap_or_else(|| json!({})),
-                            annotations: None,
-                        });
-                    }
-                }
-                
-                Ok(tools)
-            }
-            None => Ok(Vec::new()),
-        }
+        println!("[MCP {}] Initializing...", self.server_id);
+        self.request(
+            "initialize",
+            json!({
+                "protocolVersion": MCP_PROTOCOL_VERSION,
+                "capabilities": {},
+                "clientInfo": { "name": "ai-assistant", "version": env!("CARGO_PKG_VERSION") }
+            }),
+        )
+        .await?;
+        self.notify("notifications/initialized", json!({})).await
     }
 
     pub async fn discover_tools(&mut self) -> Result<()> {
-        let tools = self.send_tools_list().await?;
-        for tool in tools {
-            self.tools.insert(tool.name.clone(), tool);
-        }
+        let list = self.send_tools_list().await?;
+        self.tools = list.into_iter().map(|t| (t.name.clone(), t)).collect();
+        println!("[MCP {}] {} tools discovered", self.server_id, self.tools.len());
         Ok(())
     }
 
-    fn encode_jsonrpc_message(&self, request: &Value) -> Result<String> {
-        serde_json::to_string(request).map_err(|e| anyhow!("Failed to serialize JSON-RPC request: {}", e))
+    async fn send_tools_list(&mut self) -> Result<Vec<McpTool>> {
+        let result = self.request("tools/list", json!({})).await?;
+        let list = result["tools"].as_array().cloned().unwrap_or_default();
+
+        Ok(list
+            .into_iter()
+            .map(|t| McpTool {
+                name: t["name"].as_str().unwrap_or("unknown").to_string(),
+                description: t["description"].as_str().unwrap_or("").to_string(),
+                input_schema: t["inputSchema"].clone(),
+                // Safe default: unknown tools require approval.
+                risk_level: "high".to_string(),
+                annotations: None,
+            })
+            .collect())
     }
 
-    pub async fn call_tool(&mut self, name: &str, args: serde_json::Value) -> Result<McpResponse> {
-        let request = json!({
-            "jsonrpc": MCP_JSONRPC_VERSION,
-            "method": "tools/call",
-            "params": {
-                "name": name,
-                "arguments": args
-            },
-            "id": 3
-        });
-
-        let msg = serde_json::to_string(&request).map_err(|e| anyhow!("Failed to serialize: {}", e))?;
-        println!("[MCP {}] Calling tool: {}", self.server_id, name);
-
-        let child = self.process.as_mut().ok_or_else(|| anyhow!("MCP server process not running"))?;
-        let stdin = child.stdin.as_mut().ok_or_else(|| anyhow!("MCP server stdin is not available"))?;
-
-        stdin.write_all(msg.as_bytes()).context("Failed to write tools/call request")?;
-        stdin.write_all(b"\n")?;
-        stdin.flush()?;
-
-        let response = self.read_response().await.context("Failed to read tools/call response")?;
-        Ok(response)
+    /// Calls a tool and returns the raw `result` object (content, isError, ...).
+    /// Adjust the return type if other modules expect something else.
+    #[allow(dead_code)]
+    pub async fn call_tool(&mut self, name: &str, arguments: Value) -> Result<Value> {
+        self.request("tools/call", json!({ "name": name, "arguments": arguments })).await
     }
 
-    pub async fn ping(&mut self) -> Result<String> {
-        let request = json!({
-            "jsonrpc": MCP_JSONRPC_VERSION,
-            "method": "ping",
-            "params": {},
-            "id": 4
-        });
-
-        let msg = serde_json::to_string(&request).map_err(|e| anyhow!("Failed to serialize: {}", e))?;
-        println!("[MCP {}] Sending ping...", self.server_id);
-
-        let child = self.process.as_mut().ok_or_else(|| anyhow!("MCP server process not running"))?;
-        let stdin = child.stdin.as_mut().ok_or_else(|| anyhow!("MCP server stdin is not available"))?;
-
-        stdin.write_all(msg.as_bytes()).context("Failed to write ping request")?;
-        stdin.write_all(b"\n")?;
-        stdin.flush()?;
-
-        let response = self.read_response().await.context("Failed to read ping response")?;
-
-        if let Some(error) = &response.error {
-            bail!("Ping error: {}", error);
-        }
-
-        match &response.result {
-            Some(McpResult { content, .. }) => {
-                for item in content {
-                    if let McpContent::Text { text, .. } = item {
-                        let parsed: Value = serde_json::from_str(text)
-                            .map_err(|e| anyhow!("Failed to parse ping result: {}", e))?;
-                        return Ok(parsed.get("result")
-                            .and_then(|v| v.as_str())
-                            .map(|s| s.to_string())
-                            .unwrap_or_else(|| "PONG".to_string()));
-                    }
-                }
-                Ok("PONG".to_string())
-            }
-            None => Ok("PONG".to_string()),
-        }
+    #[allow(dead_code)]
+    async fn ping(&mut self) -> Result<String> {
+        self.request("ping", json!({})).await?;
+        Ok("PONG".to_string())
     }
 
     #[allow(dead_code)]
@@ -323,7 +251,7 @@ impl McpClient {
     pub async fn get_capabilities(&self) -> Result<Value> {
         Ok(json!({
             "capabilities": { "tools": {} },
-            "protocolVersion": MCP_JSONRPC_VERSION
+            "protocolVersion": MCP_PROTOCOL_VERSION
         }))
     }
 
@@ -345,8 +273,9 @@ impl McpClient {
     }
 
     pub async fn disconnect(&mut self) -> Result<()> {
+        self.stdin.take(); // closing stdin asks the server to exit
+        self.stdout.take();
         if let Some(mut child) = self.process.take() {
-            drop(child.stdin.take());
             let mut exited = false;
             for _ in 0..20 {
                 if let Ok(Some(_)) = child.try_wait() {
@@ -356,18 +285,17 @@ impl McpClient {
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
             if !exited {
-                let _ = child.kill();
-                let _ = child.wait();
+                let _ = child.kill().await; // kills and waits
             }
         }
-        println!("[MCP {}] Disconnected successfully", self.server_id);
+        println!("[MCP {}] Disconnected", self.server_id);
         Ok(())
     }
 
     pub async fn restart(&mut self) -> Result<()> {
         self.disconnect().await?;
         self.connect().await?;
-        println!("[MCP {}] Server restarted successfully", self.server_id);
+        println!("[MCP {}] Server restarted", self.server_id);
         Ok(())
     }
 }

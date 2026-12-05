@@ -243,11 +243,12 @@ pub trait McpLifecycle: Send + Sync {
     fn server_id(&self) -> &str;
 
     /// Check if server is healthy
-    async fn is_healthy(&self) -> bool;
+    fn is_healthy(&self) -> impl std::future::Future<Output = bool> + Send;
 
     /// Attempt to restart the server
-    async fn restart(&mut self) -> Result<(), String>;
+    fn restart(&mut self) -> impl std::future::Future<Output = Result<(), String>> + Send;
 
     /// Gracefully shutdown the server
-    async fn shutdown(&mut self) -> Result<(), String>;
+    fn shutdown(&mut self) -> impl std::future::Future<Output = Result<(), String>> + Send;
+
 }
