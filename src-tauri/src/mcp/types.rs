@@ -95,6 +95,7 @@ pub struct McpTool {
     pub name: String,
     pub description: String,
     pub input_schema: serde_json::Value,
+    pub risk_level: String,
     #[serde(default)]
     pub annotations: Option<serde_json::Value>,
 }
@@ -139,9 +140,13 @@ pub enum McpContent {
 #[derive(Debug)]
 pub struct McpClient {
     pub server_id: String,
-    pub process: Option<Child>,
     pub config: McpServerConfig,
     pub tools: HashMap<String, McpTool>,
+    pub process: Option<tokio::process::Child>,
+    pub stdin: Option<tokio::process::ChildStdin>,
+    pub stdout: Option<tokio::io::BufReader<tokio::process::ChildStdout>>,
+    pub next_id: u64,
+    pub ollama: crate::mcp::ollama::OllamaClient,
 }
 
 impl Default for McpClient {
@@ -157,6 +162,10 @@ impl McpClient {
             process: None,
             config,
             tools: HashMap::new(),
+            stdin: None,
+            stdout: None,
+            next_id: 0,
+            ollama: crate::mcp::ollama::OllamaClient::new(crate::mcp::ollama::OllamaConfig::default()),
         }
     }
 

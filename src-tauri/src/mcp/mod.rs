@@ -2,6 +2,7 @@ pub mod types;
 pub mod client;
 pub mod lifecycle;
 pub mod discovery;
+pub mod ollama;
 
 pub use types::*;
 pub use lifecycle::{McpLifecycleManager, LifecycleConfig, RestartHistory, McpLifecycle};

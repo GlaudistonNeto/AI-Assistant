@@ -31,8 +31,10 @@ rustc-ice-*.txt
 node_modules/
 dist/
 
-# prompt
+# prompts
 prompt.md
+next-step.md
+objective.md
 
 # RustRover
 #  JetBrains specific template is maintained in a separate JetBrains.gitignore that can
