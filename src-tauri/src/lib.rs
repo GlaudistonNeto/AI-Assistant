@@ -11,6 +11,9 @@ pub mod retrieval;
 pub mod scanner;
 pub mod search;
 
+// MCP modules for server management and tool discovery
+pub mod mcp;
+
 #[cfg(feature = "desktop")]
 mod desktop;
 

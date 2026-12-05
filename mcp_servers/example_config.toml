@@ -1,0 +1,18 @@
+# Example MCP Server Configuration
+# Copy this file and customize for each MCP server you want to connect to
+
+[server1]
+name = "Example MCP Server"
+enabled = true
+transport = "stdio"
+command = "your-mcp-server-binary"
+args = ["--config", "server.json"]
+env = []
+
+[server2]  
+name = "Another MCP Server"
+enabled = false
+transport = "stdio"
+command = "another-server"
+args = ["--port", "8080"]
+env = []

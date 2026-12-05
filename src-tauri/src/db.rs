@@ -121,9 +121,7 @@ impl Database {
     /// Reloads every stored vector into the in-memory HNSW index.
     /// Needed because the index is not persisted between runs.
     fn rebuild_index(&self) -> Result<()> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT id, vector FROM fragments")?;
+        let mut stmt = self.conn.prepare("SELECT id, vector FROM fragments")?;
         let rows = stmt.query_map([], |row| {
             let id: i64 = row.get(0)?;
             let bytes: Vec<u8> = row.get(1)?;
@@ -178,60 +176,57 @@ impl Database {
         )?;
         tx.commit()?;
         // Note: hnsw_rs has no removal; stale ids are filtered out in
-        // search_fragments because they no longer exist in SQLite.
+        // search because they no longer exist in SQLite.
         Ok(())
     }
 
-    pub fn search_fragments(&self, query_vector: &[f32], top_k: usize) -> Result<Vec<Fragment>> {
-        let neighbours = {
-            let index = self.index.lock().unwrap();
-            index.search(query_vector, top_k, HNSW_EF_SEARCH.max(top_k))
-        };
-
-        // Neighbours come back ordered by distance; keep that order.
-        let sql = format!("SELECT {} FROM fragments WHERE id = ?1", FRAGMENT_COLUMNS);
-        let mut stmt = self.conn.prepare(&sql)?;
-
-        let mut results = Vec::with_capacity(neighbours.len());
-        for n in neighbours {
-            let mut rows = stmt.query_map([n.d_id as i64], row_to_fragment)?;
-            if let Some(fragment) = rows.next() {
-                results.push(fragment?);
-            }
-        }
-        Ok(if results.is_empty() { None } else { Some(results[0].clone()) })
-    }
-
-       main
     pub fn delete_fragments_by_file_id(&self, file_id: i64) -> Result<()> {
         self.conn.execute(
             "DELETE FROM fragments WHERE file_id = ?1",
             params![file_id],
         )?;
         // Note: hnsw_rs has no removal; stale ids are filtered out in
-        // search_fragments because they no longer exist in SQLite.
+        // search because they no longer exist in SQLite.
         Ok(())
     }
 
-    pub fn get_all_fragments(&self) -> Result<Vec<Fragment>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, file_id, content, vector, page, section, last_modified FROM fragments"
-        )?;
-        let rows = stmt.query_map([], |row| {
-            Ok(Fragment {
-                id: Some(row.get(0)?),
-                file_id: row.get(1)?,
-                content: row.get(2)?,
-                vector: {
-                    let bytes: Vec<u8> = row.get(3)?;
-                    decode_vector(&bytes)?
-                },
-                page: row.get(4)?,
-                section: row.get(5)?,
-                last_modified: row.get(6)?,
-            })
-        })?;
+    /// Nearest-neighbour lookup returning full fragments, ordered by distance.
+    pub fn search_fragment_records(&self, query_vector: &[f32], top_k: usize) -> Result<Vec<Fragment>> {
+        let neighbours = {
+            let index = self.index.lock().unwrap();
+            index.search(query_vector, top_k, HNSW_EF_SEARCH.max(top_k))
+        };
 
+        let sql = format!("SELECT {} FROM fragments WHERE id = ?1", FRAGMENT_COLUMNS);
+        let mut stmt = self.conn.prepare(&sql)?;
+
+        let mut results = Vec::with_capacity(neighbours.len());
+        for n in neighbours {
+            let mut rows = stmt.query_map([n.d_id as i64], row_to_fragment)?;
+            // No row means the id is stale (fragment was deleted): skip it.
+            if let Some(fragment) = rows.next() {
+                results.push(fragment?);
+            }
+        }
+        Ok(results)
+    }
+
+    /// Same search, mapped to `RetrievalResult` for the retrieval module.
+    pub fn search_fragments(&self, query_embedding: &[f32], top_k: usize) -> Result<Vec<RetrievalResult>> {
+        Ok(self
+            .search_fragment_records(query_embedding, top_k)?
+            .into_iter()
+            .map(|fragment| RetrievalResult {
+                chunk_id: fragment.content,
+                score: 1.0,
+            })
+            .collect())
+    }
+
+    pub fn get_all_fragments(&self) -> Result<Vec<Fragment>> {
+        let sql = format!("SELECT {} FROM fragments", FRAGMENT_COLUMNS);
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map([], row_to_fragment)?;
         rows.collect()
     }
 
@@ -280,30 +275,5 @@ impl Database {
         let mut stmt = self.conn.prepare(&sql)?;
         let rows = stmt.query_map([], row_to_file)?;
         rows.collect()
-    }
-
-    pub fn search_fragments(&self, query_embedding: &[f32], top_k: usize) -> Result<Vec<RetrievalResult>> {
-        let neighbours = {
-            let index = self.index.lock().unwrap();
-            index.search(query_embedding, top_k, HNSW_EF_SEARCH.max(top_k))
-        };
-
-        let sql = format!("SELECT {} FROM fragments WHERE id = ?1", FRAGMENT_COLUMNS);
-        let mut stmt = self.conn.prepare(&sql)?;
-
-        let mut results = Vec::with_capacity(neighbours.len());
-        for n in neighbours {
-            let mut rows = stmt.query_map([n.d_id as i64], row_to_fragment)?;
-            if let Some(fragment_res) = rows.next() {
-                if let Ok(fragment) = fragment_res {
-                    results.push(RetrievalResult {
-                        chunk_id: fragment.content.clone(),
-                        score: 1.0,
-                    });
-                }
-            }
-        }
-        Ok(results)
-
     }
 }
