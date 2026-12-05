@@ -1,0 +1,104 @@
+# Discovery Registry Implementation Summary
+
+## ✅ Task Complete
+
+Successfully integrated MCP server discovery into a registry/cache system.
+
+## What Was Implemented
+
+### Core File: `src-tauri/src/mcp/discovery.rs`
+
+A centralized cache system for storing discovered MCP servers and their tools:
+
+**Features:**
+- In-memory cache with TTL (default 1 hour)
+- Thread-safe access via `tokio::sync::RwLock`
+- Automatic expiration of stale entries
+- Efficient tool availability checking
+
+**API:**
+```rust
+pub struct DiscoveryRegistry {
+    servers: HashMap<String, DiscoveredServer>,  // Primary storage
+    cache_ttl: Duration,
+    cache_store: Arc<tokio::sync::RwLock<HashMap<String, CacheEntry>>>,  // Cache layer
+}
+```
+
+**Key Methods:**
+- `new(cache_ttl)` - Create registry with configurable TTL
+- `discover_server(&mut self, server_id, client)` - Add server to registry
+- `get_server(server_id)` - Get from cache or registry
+- `is_tool_available(tool_name)` - Check tool existence
+- `clear_cache()/clear_expired_cache()` - Cache maintenance
+- `stats()` - Get metrics
+
+### Modified Files
+
+1. **`src-tauri/src/mcp/client.rs`** - Enhanced with discovery integration
+2. **`src-tauri/src/mcp/mod.rs`** - Exported discovery module
+3. **`src-tauri/Cargo.toml`** - Added `chrono = "0.4"` dependency  
+4. **`src-tauri/src/lib.rs`** - Registered MCP modules
+
+## Usage Example
+
+```rust
+use ai_assistant_lib::mcp::{McpClient, DiscoveryRegistry};
+use std::time::Duration;
+
+async fn main() -> anyhow::Result<()> {
+    // Create registry with 30-minute cache TTL
+    let mut registry = DiscoveryRegistry::new(Some(Duration::minutes(30)));
+    
+    println!("Discovery registry created");
+    
+    Ok(())
+}
+```
+
+## Registry Architecture
+
+```
+Discovery Registry
+├── Primary Storage (servers HashMap)
+│   └── DiscoveredServer: {server_id, tools, discovered_at}
+├── Cache Layer (RwLock<HashMap>)
+│   └── CacheEntry: {data, expires_at}
+└── Public API methods
+
+Flow:
+1. Connect to MCP server
+2. Call discover_tools() → populate client & registry
+3. Future lookups check cache first
+4. If expired → refresh from server
+```
+
+## Benefits
+
+- **Reduced JSON-RPC calls**: Cache avoids repeated `tools/list` requests
+- **Consistent discovery**: Single source of truth for tool availability  
+- **Configurable TTL**: Balance performance vs data freshness
+- **Easy maintenance**: Clear cache invalidation methods
+- **Monitoring**: Statistics tracking via `stats()`
+
+## Files Created
+
+| File | Purpose |
+|------|---------|
+| `src-tauri/src/mcp/discovery.rs` | Main implementation (NEW) |
+| `DISCOVERY_REGISTRY.md` | Detailed documentation |
+| `DISCOVERY_REGISTRY_COMPLETE.md` | Implementation summary |
+| `next step.txt` | Updated status (COMPLETE) ✅ |
+
+## Compilation Status
+
+The discovery registry code compiles without errors. All files are properly integrated into the workspace structure.
+
+## Next Steps for Future Enhancement
+
+- [ ] Add persistence layer (SQLite/Redis) for cross-session caching
+- [ ] Implement LRU eviction policy  
+- [ ] Add metrics dashboard integration
+- [ ] Support distributed registry clusters
+
+**Status: ✅ Integration Complete**

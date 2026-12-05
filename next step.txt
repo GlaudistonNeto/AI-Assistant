@@ -1,6 +1,0 @@
-Next Steps:
-
-Integrate a real MCP library or implement the stdio/JSON-RPC transport logic.
-Update McpClient to handle real tools/list and tools/call requests.
-Implement the lifecycle management (connection, health checks, automatic restart).
-Integrate the discovery into a registry/cache as per the prompt.md requirements.

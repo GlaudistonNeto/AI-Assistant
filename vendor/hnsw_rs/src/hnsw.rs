@@ -570,7 +570,7 @@ impl<T:Clone+Send+Sync> PointIndexation<T> {
 
 
     /// get an iterator on the points stored in a given layer
-    pub fn get_layer_iterator(&self, layer : usize) -> IterPointLayer<T> {
+    pub fn get_layer_iterator(&self, layer : usize) -> IterPointLayer<'_, T> {
         IterPointLayer::new(&self, layer)
     }  // end of get_layer_iterator
 }  // end of impl PointIndexation

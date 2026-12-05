@@ -1,5 +1,9 @@
 pub mod types;
 pub mod client;
+pub mod lifecycle;
+pub mod discovery;
 
 pub use types::*;
-pub use types::McpClient;
+pub use lifecycle::{McpLifecycleManager, LifecycleConfig, RestartHistory, McpLifecycle};
+// Discovery registry is now part of the public API
+pub use discovery::{DiscoveryRegistry, DiscoveredServer, CacheEntry};
