@@ -4,7 +4,6 @@ use serde::{Serialize, Deserialize};
 use crate::mcp::types::{McpTool, McpResponse, McpClient};
 use crate::mcp::file_tools::FileToolManager;
 use crate::config::AppConfig;
-use crate::mcp::permissions::PermissionManager;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AgentTask {
@@ -28,7 +27,6 @@ pub struct AgentLoop {
     pub client: Arc<McpClient>,
     pub file_manager: Arc<FileToolManager>,
     pub config: AppConfig,
-    pub permission_manager: PermissionManager,
 }
 
 impl AgentLoop {
@@ -37,7 +35,6 @@ impl AgentLoop {
             client,
             file_manager,
             config,
-            permission_manager: PermissionManager::new(),
         }
     }
 
@@ -64,15 +61,8 @@ impl AgentLoop {
             println!("Executing step {}: {}", current_step_idx + 1, step.description);
 
             let result = if let Some(tool_name) = &step.tool_name {
-                // Check permissions before execution
-                let p_type = self.permission_manager.get_required_permission_type(tool_name);
-                if !self.permission_manager.check_permission(tool_name, p_type) {
-                    return Err(anyhow!("Permission denied for tool: {}", tool_name));
-                }
-                
                 self.execute_tool(tool_name, step.tool_args.clone()).await
             } else {
-
                 Ok("No tool specified".to_string())
             };
 

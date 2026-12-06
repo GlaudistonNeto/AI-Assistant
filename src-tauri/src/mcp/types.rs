@@ -177,9 +177,7 @@ impl McpClient {
             stdin: None,
             stdout: None,
             next_id: 0,
-            ollama: crate::mcp::ollama::OllamaClient::new(
-                crate::mcp::ollama::OllamaConfig::default(),
-            ),
+            ollama: crate::mcp::ollama::OllamaClient::new(crate::mcp::ollama::OllamaConfig::default()),
         }
     }
 
