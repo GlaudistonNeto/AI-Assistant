@@ -308,6 +308,147 @@ footer {
   clip-path: inset(50%);
 }
 
+.agent-state-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #2a3244;
+  color: #eef1f8;
+  margin-bottom: 16px;
+  border: 1px solid #3a465c;
+}
+
+.agent-state-badge.planning {
+  background: #3e455e;
+  border-color: #9fe3c0;
+  color: #9fe3c0;
+}
+
+.agent-state-badge.executing {
+  background: #2a3244;
+  border-color: #9fe3c0;
+  color: #9fe3c0;
+  animation: pulse 2s infinite;
+}
+
+.agent-state-badge.error {
+  background: #4e1e1e;
+  border-color: #ff5f5f;
+  color: #ff5f5f;
+}
+
+.agent-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.timeline-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid rgba(154, 165, 186, 0.1);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 13px;
+}
+
+.timeline-item-completed {
+  border-left: 4px solid var(--accent);
+}
+
+.timeline-item-running {
+  border-left: 4px solid #9fe3c0;
+  background: rgba(159, 227, 192, 0.05);
+}
+
+.timeline-item-failed {
+  border-left: 4px solid #ff5f5f;
+  background: rgba(255, 95, 95, 0.05);
+}
+
+.timeline-step-number {
+  font-weight: 800;
+  color: var(--muted);
+  min-width: 24px;
+}
+
+.timeline-step-description {
+  flex: 1;
+}
+
+.timeline-step-status {
+  font-size: 11px;
+  text-transform: uppercase;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #2a3244;
+}
+
+.approval-panel {
+  margin-top: 16px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(23, 30, 45, 0.91);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.1);
+}
+
+.approval-card {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+
+.approval-card h4 {
+  margin: 0 0 8px 0;
+  font-size: 14px;
+  color: var(--accent);
+}
+
+.approval-card p {
+  font-size: 13px;
+  margin-bottom: 16px;
+  color: #eef1f8;
+}
+
+.approval-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.btn-approve {
+  background: var(--accent);
+  color: #10251c;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.btn-deny {
+  background: transparent;
+  color: #ff5f5f;
+  border: 1px solid #ff5f5f;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+@keyframes pulse {
+  0% { opacity: 1; }
+  50% { opacity: 0.7; }
+  100% { opacity: 1; }
+}
+
 @media (max-width: 560px) {
   .app-shell {
     width: min(100% - 32px, 880px);

@@ -1,9 +1,8 @@
 use std::path::{Path, PathBuf};
-use std::fs::{self, File};
-use std::io::{Write, Read};
+use std::fs;
 use anyhow::{Context, Result, anyhow};
 use std::sync::Mutex;
-use crate::config::AppConfig;
+use crate::models::AppConfig;
 
 pub struct FileToolManager {
     pub allowed_paths: Vec<PathBuf>,
@@ -63,6 +62,14 @@ impl FileToolManager {
 
         fs::write(path, content)?;
         Ok(())
+    }
+
+    pub fn read_file(&self, path: &Path) -> Result<Vec<u8>> {
+        if !self.is_path_safe(path)? {
+            return Err(anyhow!("Path is outside of allowed directories"));
+        }
+
+        fs::read(path).context("Failed to read file")
     }
 
     pub fn undo(&self) -> Result<()> {

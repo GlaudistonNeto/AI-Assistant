@@ -5,6 +5,7 @@ use crate::mcp::types::{McpTool, McpResponse, McpClient};
 use crate::mcp::file_tools::FileToolManager;
 use crate::config::AppConfig;
 use crate::mcp::permissions::PermissionManager;
+use crate::metrics;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AgentTask {
@@ -42,10 +43,14 @@ impl AgentLoop {
     }
 
     pub async fn run(&self, task: AgentTask) -> Result<String> {
+        let start_time = std::time::Instant::now();
         println!("Starting agent loop for goal: {}", task.goal);
 
         // 1. Plan Generation
+        let plan_start = std::time::Instant::now();
         let plan = self.generate_plan(&task).await?;
+        let plan_duration = plan_start.elapsed().as_secs_f64();
+        metrics::record("plan_generation_time", plan_duration, [("goal".to_string(), task.goal.clone())].into_iter().collect());
         println!("Generated plan: {:?}", plan);
 
         let mut current_step_idx = 0;
@@ -56,6 +61,8 @@ impl AgentLoop {
         // 2. Plan Execution
         while current_step_idx < plan.steps.len() {
             total_iterations += 1;
+            metrics::record("agent_loop_iterations", total_iterations as f64, [("goal".to_string(), task.goal.clone())].into_iter().collect());
+            
             if total_iterations > max_iterations {
                 return Err(anyhow!("Maximum iterations reached"));
             }
@@ -63,6 +70,7 @@ impl AgentLoop {
             let step = &plan.steps[current_step_idx];
             println!("Executing step {}: {}", current_step_idx + 1, step.description);
 
+            let tool_start = std::time::Instant::now();
             let result = if let Some(tool_name) = &step.tool_name {
                 // Check permissions before execution
                 let p_type = self.permission_manager.get_required_permission_type(tool_name);
@@ -76,12 +84,18 @@ impl AgentLoop {
                 Ok("No tool specified".to_string())
             };
 
+            let tool_duration = tool_start.elapsed().as_secs_f64();
+            
             match result {
                 Ok(obs) => {
+                    metrics::record("tool_execution_success", 1.0, [("tool".to_string(), step.tool_name.clone().unwrap_or_default()).into_iter().collect()]);
+                    metrics::record("tool_execution_time", tool_duration, [("tool".to_string(), step.tool_name.clone().unwrap_or_default()).into_iter().collect()]);
                     observations.push(obs.clone());
                     current_step_idx += 1;
                 }
                 Err(e) => {
+                    metrics::record("tool_execution_failure", 1.0, [("tool".to_string(), step.tool_name.clone().unwrap_or_default()).into_iter().collect()]);
+                    metrics::record("tool_execution_time", tool_duration, [("tool".to_string(), step.tool_name.clone().unwrap_or_default()).into_iter().collect()]);
                     println!("Error executing step {}: {}", current_step_idx + 1, e);
                     // 3. Self-Correction / Re-planning
                     let updated_plan = self.replan(&task, &observations, &plan).await?;
@@ -111,7 +125,11 @@ impl AgentLoop {
             task.goal
         );
 
+        let start = std::time::Instant::now();
         let response = self.client.ollama.generate_prompt(&prompt).await?;
+        let duration = start.elapsed().as_secs_f64();
+        metrics::record("ollama_response_time", duration, [("model".to_string(), "ollama".to_string())].into_iter().collect());
+        
         let plan: AgentPlan = serde_json::from_str(&response).map_err(|e| anyhow!("Failed to parse plan from Ollama: {e}"))?;
         Ok(plan)
     }
