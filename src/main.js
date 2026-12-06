@@ -9,6 +9,9 @@ const searchForm = document.querySelector("#search-form");
 const queryInput = document.querySelector("#query");
 const status = document.querySelector("#status");
 const results = document.querySelector("#results");
+const agentState = document.querySelector("#agent-state");
+const agentTimeline = document.querySelector("#agent-timeline");
+const approvalContainer = document.querySelector("#approval-container");
 
 function showError(error) {
   status.textContent = error instanceof Error ? error.message : String(error);
@@ -60,6 +63,84 @@ function renderResults(items) {
 
     item.append(name, path);
     results.append(item);
+  }
+}
+
+function updateAgentUI(state, timeline) {
+  agentState.textContent = state;
+
+  if (timeline.length === 0) {
+    agentTimeline.innerHTML = '<p class="empty-note">No active agent session.</p>';
+    return;
+  }
+
+  agentTimeline.innerHTML = "";
+  timeline.forEach((step, index) => {
+    const item = document.createElement("div");
+    item.className = `timeline-item timeline-item-${step.status.toLowerCase()}`;
+
+    const content = document.createElement("div");
+    content.innerHTML = `
+      <span class="timeline-step-number">${index + 1}.</span>
+      <span class="timeline-step-description">${step.description}</span>
+      <span class="timeline-step-status">${step.status}</span>
+    `;
+
+    item.appendChild(content);
+    agentTimeline.appendChild(item);
+  });
+}
+
+function renderApprovals(requests) {
+  approvalContainer.innerHTML = "";
+  if (!requests || requests.length === 0) {
+    approvalContainer.innerHTML = '<p class="empty-note">No pending requests.</p>';
+    return;
+  }
+
+  requests.forEach((req, index) => {
+    const card = document.createElement("div");
+    card.className = "approval-card";
+
+    card.innerHTML = `
+      <h4>Request #${index + 1}: ${req.tool_id}</h4>
+      <p>${req.description}</p>
+      <div class="approval-actions">
+        <button class="btn-approve" data-id="${req.tool_id}" data-action="approve">Approve</button>
+        <button class="btn-deny" data-id="${req.tool_id}" data-action="deny">Deny</button>
+      </div>
+    `;
+
+    approvalContainer.appendChild(card);
+
+    card.querySelector(".btn-approve").addEventListener("click", async () => {
+      try {
+        await invoke("approve_permission", { tool_id: req.tool_id });
+        renderApprovals(requests);
+      } catch (error) {
+        showError(error);
+      }
+    });
+
+    card.querySelector(".btn-deny").addEventListener("click", async () => {
+      try {
+        await invoke("deny_permission", { tool_id: req.tool_id });
+        renderApprovals(requests);
+      } catch (error) {
+        showError(error);
+      }
+    });
+  });
+}
+
+// Example of how to call this from an agent loop or request
+// This would be called by a listener or periodically
+async function pollApprovals() {
+  try {
+    const requests = await invoke("get_pending_approvals");
+    renderApprovals(requests);
+  } catch (error) {
+    console.error("Failed to fetch approvals:", error);
   }
 }
 

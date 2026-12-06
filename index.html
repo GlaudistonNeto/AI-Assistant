@@ -53,6 +53,31 @@
           <p id="status" class="status" role="status" aria-live="polite"></p>
           <ul id="results" class="results-list"></ul>
         </section>
+
+        <section class="panel agent-panel" aria-labelledby="agent-timeline-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">AGENT PROGRESS</p>
+              <h3 id="agent-timeline-title">Action Timeline</h3>
+            </div>
+          </div>
+          <div id="agent-state" class="agent-state-badge">Idle</div>
+          <div id="agent-timeline" class="agent-timeline">
+            <p class="empty-note">No active agent session.</p>
+          </div>
+        </section>
+
+        <section class="panel approval-panel" aria-labelledby="approval-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">REQUESTS</p>
+              <h3 id="approval-title">Awaiting Approval</h3>
+            </div>
+          </div>
+          <div id="approval-container">
+            <p class="empty-note">No pending requests.</p>
+          </div>
+        </section>
       </main>
       <footer>Files are searched locally on your computer.</footer>
     </div>

@@ -27,28 +27,56 @@ A local desktop application designed for both professional knowledge work ("Cowo
 2. Configure the indexing folders in the `config.json` file.
 3. Run the application to start searching your local documents.
 
-## Desktop development and Windows build
+---
 
-The desktop app is built with Tauri 2 and Vite. Install Node.js and Rust, then run:
+## Getting Started
 
+### Prerequisites
+1. **Install Ollama**: Download from [ollama.com](https://ollama.com/).
+2. **Download Models**: Run the following commands in your terminal:
+   ```bash
+   ollama pull nomic-embed-text
+   ollama pull llama3
+   ```
+3. **Runtime**: Ensure Ollama is running as a background service.
+
+### Configuration
+1. **Indexing**: Open `config.json` to define the folders you want the AI to "know" about.
+2. **Environment**: Set the `AI_ASSISTANT_ROOT` variable in your configuration to your project's base path.
+
+### Running the App
+To start the development environment:
 ```bash
 npm ci
 npm run tauri:dev
 ```
 
-The current desktop UI lets you choose local folders and search filenames inside
-them. Folder settings are stored in the operating system's per-user app-data
-directory. Semantic search and Ollama responses are not yet exposed in the UI.
+---
 
-To create a Windows installer locally, run `npm ci` and `npm run tauri:build`
-on Windows with the Microsoft C++ Build Tools, the Rust MSVC toolchain, and
-WebView2 installed. This produces an NSIS installer under
-`target/release/bundle/nsis/`. The manual or tagged GitHub Actions workflow
-builds the installer on a Windows runner and uploads it as an artifact.
+## Optional MCP Integrations
 
-On Ubuntu, the standalone Windows executable can also be cross-compiled with
-`cargo-xwin`:
+The app supports the Model Context Protocol (MCP) for expanding its capabilities:
 
+- **Context7**: Provides access to the latest documentation for libraries and frameworks. (Internet required).
+- **Playwright**: Enables the agent to navigate, click, and interact with web browsers in an isolated profile.
+- **Grafana**: Provides a local dashboard for monitoring application metrics.
+- **mcp-server-o-mine**: A reference server for executing a wide range of tools.
+
+*Note: MCP integrations are disabled by default for security and can be enabled via configuration.*
+
+## Development & Builds
+
+### Windows Build
+To create a standalone Windows installer:
+1. Ensure you have **Microsoft C++ Build Tools**, **Rust MSVC toolchain**, and **WebView2** installed.
+2. Run:
+   ```bash
+   npm ci
+   npm run tauri:build
+   ```
+
+### Linux Cross-Compilation
+To build the Windows executable on Ubuntu:
 ```bash
 sudo apt install clang lld llvm
 rustup target add x86_64-pc-windows-msvc

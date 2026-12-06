@@ -1,4 +1,5 @@
 use crate::config::{add_index_folder as add_folder, load_config_from, save_config_to};
+use crate::metrics::{init_metrics, METRICS};
 use crate::models::{AppConfig, SearchResult};
 use crate::search::search_by_name;
 use std::path::PathBuf;
@@ -11,6 +12,7 @@ pub(super) struct AppState {
 }
 
 pub(super) fn initialize(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
+    init_metrics();
     let config_path = app.path().app_data_dir()?.join("config.json");
     let config = load_config_from(&config_path)?;
     app.manage(AppState {
@@ -92,6 +94,10 @@ pub(super) async fn search_files(
     query: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<SearchResult>, String> {
+    let query = query.trim().to_string();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
     let folders = state
         .config
         .lock()
@@ -164,10 +170,36 @@ pub(super) fn undo_last_operation(
     if query.is_empty() {
         return Ok(Vec::new());
     }
+}
 
-    tokio::task::spawn_blocking(move || search_by_name(&folders, &query))
-        .await
-        .map_err(|error| format!("File search failed: {error}"))
+#[tauri::command]
+pub(super) fn read_file(path: String, state: State<'_, AppState>) -> Result<String, String> {
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(
+        &*state.config.lock().map_err(|e| e.to_string())?,
+    );
+
+    match file_manager.read_file(&PathBuf::from(path)) {
+        Ok(content) => Ok(String::from_utf8_lossy(&content).to_string()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+pub(super) fn undo_last_operation(state: State<'_, AppState>) -> Result<String, String> {
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(
+        &*state.config.lock().map_err(|e| e.to_string())?,
+    );
+
+    match file_manager.undo() {
+        Ok(_) => Ok("Undo successful".to_string()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+pub(super) fn save_metrics_app(state: State<'_, AppState>) -> Result<(), String> {
+    let path = state.config_path.parent().unwrap().join("metrics.json");
+    crate::metrics::save_metrics(path.to_str().unwrap()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

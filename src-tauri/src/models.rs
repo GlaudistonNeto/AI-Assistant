@@ -81,6 +81,18 @@ impl Default for AppConfig {
     }
 }
 
+impl AppConfig {
+    pub fn app_data_dir(&self) -> PathBuf {
+        let root = if self.workspace_root.is_empty() {
+            std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+        } else {
+            PathBuf::from(&self.workspace_root)
+        };
+
+        root.join(".ai-assistant")
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Fragment {
     pub id: Option<i64>,
