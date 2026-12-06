@@ -169,3 +169,43 @@ pub(super) fn undo_last_operation(
         .await
         .map_err(|error| format!("File search failed: {error}"))
 }
+
+#[tauri::command]
+pub(super) fn write_file(
+    path: String,
+    content: Vec<u8>,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(
+        &state.config.lock().map_err(|e| e.to_string())?,
+    );
+
+    match file_manager.write_file(&PathBuf::from(path), &content) {
+        Ok(_) => Ok("File written successfully".to_string()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+pub(super) fn read_file(path: String, state: State<'_, AppState>) -> Result<String, String> {
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(
+        &state.config.lock().map_err(|e| e.to_string())?,
+    );
+
+    match file_manager.read_file(&PathBuf::from(path)) {
+        Ok(content) => Ok(String::from_utf8_lossy(&content).to_string()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+pub(super) fn undo_last_operation(state: State<'_, AppState>) -> Result<String, String> {
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(
+        &state.config.lock().map_err(|e| e.to_string())?,
+    );
+
+    match file_manager.undo() {
+        Ok(_) => Ok("Undo successful".to_string()),
+        Err(e) => Err(e.to_string()),
+    }
+}

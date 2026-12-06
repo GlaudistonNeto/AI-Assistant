@@ -8,3 +8,4 @@ pub use types::*;
 pub use lifecycle::{McpLifecycleManager, LifecycleConfig, RestartHistory, McpLifecycle};
 // Discovery registry is now part of the public API
 pub use discovery::{DiscoveryRegistry, DiscoveredServer, CacheEntry};
+pub use permissions::*;

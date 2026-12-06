@@ -18,19 +18,32 @@
   "mcp_servers": {
     "context7": {
       "enabled": false,
-      "url": "http://localhost:8080"
+      "url": "https://context7.com",
+      "transport": "http"
     },
     "playwright": {
       "enabled": false,
-      "url": "http://localhost:3000"
+      "url": "http://localhost:3000",
+      "transport": "stdio",
+      "allowed_domains": [
+        "localhost"
+      ]
     },
     "grafana": {
       "enabled": false,
-      "url": "http://localhost:3000"
+      "url": "http://localhost:3000",
+      "transport": "stdio"
     },
     "o-mine": {
       "enabled": false,
-      "url": "http://localhost:3000"
+      "url": "",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@glaudistonneto/mcp-server@latest"
+      ],
+      "env": {}
     }
   },
   "workspace_root": "/home/spike/AI-Assistant",

@@ -1,17 +1,20 @@
 # AI-Assistant
 
-A local desktop application for Windows designed for efficient file search and Generation-Augmented Retrieval (RAG).
+A local desktop application designed for both professional knowledge work ("Cowork") and software engineering ("Code"). It leverages Generation-Augmented Retrieval (RAG) and an autonomous agentic cycle to execute multi-step tasks.
 
 ## Features
-- **Local Search:** Finds files by name, metadata, and content in user-selected folders.
-- **Privacy:** All processing is done locally. No data is sent to the cloud.
+- **Dual-Purpose Engine:** Optimized for both knowledge work (research, analysis, document creation) and software engineering (writing, debugging, and delivering code).
+- **Autonomous Agentic Cycle:** Operates on a Goal -> Plan -> Tool -> Observation -> Response loop to handle complex, multi-step tasks autonomously.
+- **Parallel & Scheduled Tasks:** Capable of breaking down large projects into components for simultaneous processing and executing scheduled tasks without supervision.
+- **Local & Private:** All processing, including RAG and model inference, is done locally. No data is sent to the cloud.
 - **Ollama Integration:** Uses local models to generate embeddings and synthesize responses based on file content.
 - **Verifiable Sources:** Returns excerpts and direct paths for each result found.
 
 ## Architecture
 - **Backend:** Developed in Rust for high performance and memory safety.
-- **Frontend:** Native desktop interface for Windows (Tauri).
-- **Indexing:** Processes and fragments documents (PDF, DOCX, TXT) for fast searching.
+- **Frontend:** Native desktop interface for Windows (Tauri) and integrated terminal/IDE capabilities.
+- **Agentic Framework:** Built on the Model Context Protocol (MCP) to provide a standardized tool-calling interface for the agent.
+- **Indexing:** Advanced processing and fragmentation of documents (PDF, DOCX, TXT) for high-speed retrieval.
 
 ## How to Use
 1. Install [Ollama](https://ollama.com/) and download the necessary models (`nomic-embed-text` and `llama3`).
@@ -58,22 +61,46 @@ The resulting `ai-assistant.exe` is written to
 `target/x86_64-pc-windows-msvc/release/`. Windows needs the WebView2 Runtime to
 launch the app.
 
+## Optional MCP integrations
+
+MCP integrations are disabled by default:
+
+- **Context7:** Enable only when internet access is explicitly allowed. Queries
+  are restricted to generic technical text and automatically reject paths,
+  filenames, document excerpts, and workspace identifiers.
+- **Playwright:** Use an isolated browser profile and set `allowed_domains`
+  before enabling browser access. Browser actions outside the allowlist require
+  approval.
+- **Grafana:** Grafana URLs are accepted only for `localhost`, `127.0.0.1`, or
+  `::1`. Remote Grafana instances are rejected.
+- **mcp-server-o-mine:** The reference configuration uses
+  `@glaudistonneto/mcp-server@latest`, which executes downloaded code. A pinned
+  package version is recommended for production. Set `AI_ASSISTANT_ROOT` to the
+  user's authorized workspace path (never a hard-coded machine path).
+
+All discovered MCP tools are classified and unknown tools require approval.
+Third-party MCP servers run with the permissions of the current operating-system
+user.
+
 ---
 
 # AI-Assistant (PT-BR)
 
-Um aplicativo desktop local para Windows projetado para busca eficiente de arquivos e Geração-Aumentada de Recuperação (RAG).
+Um aplicativo desktop local projetado tanto para trabalho de conhecimento profissional ("Cowork") quanto para engenharia de software ("Code"). Ele utiliza Recuperação Aumentada por Geração (RAG) e um ciclo de agente autônomo para executar tarefas multi-etapas.
 
 ## Recursos
-- **Busca Local:** Encontra arquivos por nome, metadados e conteúdo em pastas selecionadas pelo usuário.
-- **Privacidade:** Todo o processamento é feito localmente. Nenhum dado é enviado para a nuvem.
+- **Motor de Dupla Finalidade:** Otimizado tanto para trabalho de conhecimento (pesquisa, análise, criação de documentos) quanto para engenharia de software (escrita, depuração e entrega de código).
+- **Ciclo Agêntico Autônomo:** Opera em um loop de Objetivo -> Plano -> Ferramenta -> Observação -> Resposta para lidar com tarefas complexas e multi-etapas de forma autônoma.
+- **Tarefas Paralelas e Agendadas:** Capaz de decompor grandes projetos em componentes para processamento simultâneo e executar tarefas agendadas sem supervisão.
+- **Local e Privado:** Todo o processamento, incluindo RAG e inferência de modelos, é feito localmente. Nenhum dado é enviado para a nuvem.
 - **Integração com Ollama:** Usa modelos locais para gerar embeddings e sintetizar respostas baseadas no conteúdo dos arquivos.
 - **Fontes Verificáveis:** Retorna trechos e caminhos diretos para cada resultado encontrado.
 
 ## Arquitetura
 - **Backend:** Desenvolvido em Rust para alto desempenho e segurança de memória.
-- **Frontend:** Interface desktop nativa para Windows (Tauri).
-- **Indexação:** Processa e fragmenta documentos (PDF, DOCX, TXT) para busca rápida.
+- **Frontend:** Interface desktop nativa para Windows (Tauri) e capacidades integradas de terminal/IDE.
+- **Framework Agêntico:** Construído sobre o Model Context Protocol (MCP) para fornecer uma interface de chamada de ferramentas padronizada para o agente.
+- **Indexação:** Processamento e fragmentação avançada de documentos (PDF, DOCX, TXT) para recuperação de alta velocidade.
 
 ## Como Usar
 1. Instale o [Ollama](https://ollama.com/) e baixe os modelos necessários (`nomic-embed-text` e `llama3`).
@@ -85,3 +112,20 @@ Um aplicativo desktop local para Windows projetado para busca eficiente de arqui
      ```
 2. Configure as pastas de indexação no arquivo `config.json`.
 3. Execute o aplicativo para começar a pesquisar seus documentos locais.
+
+## Integrações MCP opcionais
+
+- **Context7:** desativado por padrão e ativado apenas com consentimento para
+  tráfego externo. Consultas locais são sanitizadas e consultas com caminhos,
+  nomes de arquivos ou conteúdo de documentos são bloqueadas.
+- **Playwright:** use perfil isolado e configure `allowed_domains`; ações fora
+  da lista exigem aprovação explícita.
+- **Grafana:** somente `localhost`, `127.0.0.1` ou `::1`. Instâncias remotas são
+  rejeitadas.
+- **mcp-server-o-mine:** a referência usa `@glaudistonneto/mcp-server@latest`.
+  Isso baixa código executável; em produção, use uma versão fixada. Configure
+  `AI_ASSISTANT_ROOT` para a pasta autorizada do usuário.
+
+Servidores MCP terceiros executam com as permissões do usuário atual. Ferramentas
+desconhecidas exigem aprovação. Nenhum dado pessoal deve aparecer em logs,
+métricas ou Grafana.

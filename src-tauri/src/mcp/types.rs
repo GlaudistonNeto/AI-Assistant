@@ -60,10 +60,22 @@ impl<'de> Deserialize<'de> for McpTransport {
                         .collect()
                 })
                 .unwrap_or_default();
+            let env = value
+                .get("env")
+                .and_then(|env| env.as_object())
+                .map(|object| {
+                    object
+                        .iter()
+                        .filter_map(|(key, value)| {
+                            value.as_str().map(|value| (key.clone(), value.to_string()))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
             Ok(McpTransport::Stdio {
                 command: command.to_string(),
                 args,
-                env: HashMap::new(),
+                env,
             })
         } else if value.get("type").and_then(|t| t.as_str()) == Some("http") {
             let url = value
