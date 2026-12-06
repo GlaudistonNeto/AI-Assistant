@@ -1,28 +1,31 @@
 # AI-Assistant
 
-A high-performance local desktop application designed for two primary modes of operation: **Cowork** (knowledge work) and **Code** (software engineering). It combines local Large Language Model (LLM) inference via Ollama with a sophisticated Retrieval-Augmented Generation (RAG) system and an autonomous agentic cycle.
+A local desktop application designed for both professional knowledge work ("Cowork") and software engineering ("Code"). It leverages Generation-Augmented Retrieval (RAG) and an autonomous agentic cycle to execute multi-step tasks.
 
-## Core Capabilities
+## Features
+- **Dual-Purpose Engine:** Optimized for both knowledge work (research, analysis, document creation) and software engineering (writing, debugging, and delivering code).
+- **Autonomous Agentic Cycle:** Operates on a Goal -> Plan -> Tool -> Observation -> Response loop to handle complex, multi-step tasks autonomously.
+- **Parallel & Scheduled Tasks:** Capable of breaking down large projects into components for simultaneous processing and executing scheduled tasks without supervision.
+- **Local & Private:** All processing, including RAG and model inference, is done locally. No data is sent to the cloud.
+- **Ollama Integration:** Uses local models to generate embeddings and synthesize responses based on file content.
+- **Verifiable Sources:** Returns excerpts and direct paths for each result found.
 
-### 1. Agentic Cycle (Autonomous Problem Solving)
-Unlike standard chat interfaces, AI-Assistant operates on an autonomous loop to handle multi-step tasks:
-- **Goal**: You provide a high-level objective.
-- **Plan**: The agent decomposes the goal into a series of actionable steps.
-- **Tool**: The agent selects and executes tools (file system operations, terminal commands, MCP server tools).
-- **Observation**: The agent analyzes the output of each step.
-- **Response**: The agent synthesizes the final result or proceeds to the next plan step.
+## Architecture
+- **Backend:** Developed in Rust for high performance and memory safety.
+- **Frontend:** Native desktop interface for Windows (Tauri) and integrated terminal/IDE capabilities.
+- **Agentic Framework:** Built on the Model Context Protocol (MCP) to provide a standardized tool-calling interface for the agent.
+- **Indexing:** Advanced processing and fragmentation of documents (PDF, DOCX, TXT) for high-speed retrieval.
 
-### 2. Dual-Purpose Engine
-- **Cowork**: Optimized for research, analysis, and document creation. It can organize folders, compile reports, and summarize complex data.
-- **Code**: Optimized for writing, debugging, and delivering software. It integrates with your local development environment.
-
-### 3. Privacy & Local Execution
-- **100% Local**: All data stays on your machine. Inference and RAG are performed locally via Ollama.
-- **Verifiable Sources**: Every answer includes direct excerpts and file paths for transparency.
-
-### 4. Observability & Security
-- **Local Audit**: Every tool execution requires explicit permission (or matches a pre-approved policy). All actions are recorded in a local audit log.
-- **Local Metrics**: Track agent performance, tool latency, and Ollama response times in real-time.
+## How to Use
+1. Install [Ollama](https://ollama.com/) and download the necessary models (`nomic-embed-text` and `llama3`).
+   - To run Ollama, ensure the service is active.
+   - Run the following commands to pull the required models:
+     ```bash
+     ollama pull nomic-embed-text
+     ollama pull llama3
+     ```
+2. Configure the indexing folders in the `config.json` file.
+3. Run the application to start searching your local documents.
 
 ---
 
@@ -82,6 +85,31 @@ npm ci
 npm run tauri:build -- --runner cargo-xwin --target x86_64-pc-windows-msvc --no-bundle --ci
 ```
 
+The resulting `ai-assistant.exe` is written to
+`target/x86_64-pc-windows-msvc/release/`. Windows needs the WebView2 Runtime to
+launch the app.
+
+## Optional MCP integrations
+
+MCP integrations are disabled by default:
+
+- **Context7:** Enable only when internet access is explicitly allowed. Queries
+  are restricted to generic technical text and automatically reject paths,
+  filenames, document excerpts, and workspace identifiers.
+- **Playwright:** Use an isolated browser profile and set `allowed_domains`
+  before enabling browser access. Browser actions outside the allowlist require
+  approval.
+- **Grafana:** Grafana URLs are accepted only for `localhost`, `127.0.0.1`, or
+  `::1`. Remote Grafana instances are rejected.
+- **mcp-server-o-mine:** The reference configuration uses
+  `@glaudistonneto/mcp-server@latest`, which executes downloaded code. A pinned
+  package version is recommended for production. Set `AI_ASSISTANT_ROOT` to the
+  user's authorized workspace path (never a hard-coded machine path).
+
+All discovered MCP tools are classified and unknown tools require approval.
+Third-party MCP servers run with the permissions of the current operating-system
+user.
+
 ---
 
 # AI-Assistant (PT-BR)
@@ -89,11 +117,11 @@ npm run tauri:build -- --runner cargo-xwin --target x86_64-pc-windows-msvc --no-
 Um aplicativo desktop local projetado tanto para trabalho de conhecimento profissional ("Cowork") quanto para engenharia de software ("Code"). Ele utiliza Recuperação Aumentada por Geração (RAG) e um ciclo de agente autônomo para executar tarefas multi-etapas.
 
 ## Recursos
-- **Motor de Dupla Finalidade:** Otimizado tanto para trabalho de conhecimento quanto para engenharia de software.
-- **Ciclo Agêntico Autônomo:** Opera em um loop de Objetivo $\rightarrow$ Plano $\rightarrow$ Ferramenta $\rightarrow$ Observação $\rightarrow$ Resposta.
-- **Local e Privado:** Todo o processamento é feito localmente sem enviar dados para a nuvem.
-- **Integração com Ollama:** Usa modelos locais para gerar embeddings e sintetizar respostas.
-- **Auditoria Local:** Mantém um registro local de permissões e aprovações de ferramentas.
+- **Motor de Dupla Finalidade:** Otimizado tanto para trabalho de conhecimento (pesquisa, análise, criação de documentos) quanto para engenharia de software (escrita, depuração e entrega de código).
+- **Ciclo Agêntico Autônomo:** Opera em um loop de Objetivo -> Plano -> Ferramenta -> Observação -> Resposta para lidar com tarefas complexas e multi-etapas de forma autônoma.
+- **Tarefas Paralelas e Agendadas:** Capaz de decompor grandes projetos em componentes para processamento simultâneo e executar tarefas agendadas sem supervisão.
+- **Local e Privado:** Todo o processamento, incluindo RAG e inferência de modelos, é feito localmente. Nenhum dado é enviado para a nuvem.
+- **Integração com Ollama:** Usa modelos locais para gerar embeddings e sintetizar respostas baseadas no conteúdo dos arquivos.
 - **Fontes Verificáveis:** Retorna trechos e caminhos diretos para cada resultado encontrado.
 
 ## Arquitetura

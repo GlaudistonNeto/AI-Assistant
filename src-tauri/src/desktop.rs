@@ -104,8 +104,27 @@ pub(super) async fn search_files(
         .map_err(|error| format!("Could not read app configuration: {error}"))?
         .index_folders
         .clone();
+    let mut results = Vec::new();
+    for folder in folders {
+        let path = PathBuf::from(folder);
+        if let Ok(entries) = fs::read_dir(path) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_file() {
+                    if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
+                        if name.to_lowercase().contains(&query.to_lowercase()) {
+                            results.push(SearchResult {
+                                path: path.to_string_lossy().into_owned(),
+                                name: name.to_string(),
+                                folder: folder.to_string_lossy().into_owned(),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
 
-    let results = search_by_name(&folders, &&query);
     Ok(results)
 }
 
@@ -115,13 +134,41 @@ pub(super) fn write_file(
     content: Vec<u8>,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-    let file_manager = crate::mcp::file_tools::FileToolManager::new(
-        &*state.config.lock().map_err(|e| e.to_string())?,
-    );
-
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(&state.config.lock().map_err(|e| e.to_string())?);
+    
     match file_manager.write_file(&PathBuf::from(path), &content) {
         Ok(_) => Ok("File written successfully".to_string()),
         Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+pub(super) fn read_file(
+    path: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(&state.config.lock().map_err(|e| e.to_string())?);
+    
+    match file_manager.read_file(&PathBuf::from(path)) {
+        Ok(content) => Ok(String::from_utf8_lossy(&content).to_string()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+pub(super) fn undo_last_operation(
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(&state.config.lock().map_err(|e| e.to_string())?);
+    
+    match file_manager.undo() {
+        Ok(_) => Ok("Undo successful".to_string()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+    let query = query.trim().to_string();
+    if query.is_empty() {
+        return Ok(Vec::new());
     }
 }
 
@@ -153,4 +200,44 @@ pub(super) fn undo_last_operation(state: State<'_, AppState>) -> Result<String, 
 pub(super) fn save_metrics_app(state: State<'_, AppState>) -> Result<(), String> {
     let path = state.config_path.parent().unwrap().join("metrics.json");
     crate::metrics::save_metrics(path.to_str().unwrap()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub(super) fn write_file(
+    path: String,
+    content: Vec<u8>,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(
+        &state.config.lock().map_err(|e| e.to_string())?,
+    );
+
+    match file_manager.write_file(&PathBuf::from(path), &content) {
+        Ok(_) => Ok("File written successfully".to_string()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+pub(super) fn read_file(path: String, state: State<'_, AppState>) -> Result<String, String> {
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(
+        &state.config.lock().map_err(|e| e.to_string())?,
+    );
+
+    match file_manager.read_file(&PathBuf::from(path)) {
+        Ok(content) => Ok(String::from_utf8_lossy(&content).to_string()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+pub(super) fn undo_last_operation(state: State<'_, AppState>) -> Result<String, String> {
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(
+        &state.config.lock().map_err(|e| e.to_string())?,
+    );
+
+    match file_manager.undo() {
+        Ok(_) => Ok("Undo successful".to_string()),
+        Err(e) => Err(e.to_string()),
+    }
 }
