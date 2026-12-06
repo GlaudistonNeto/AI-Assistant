@@ -29,8 +29,20 @@ pub struct AgentSettings {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct McpServerConfig {
+    #[serde(default)]
     pub enabled: bool,
+    #[serde(default)]
     pub url: String,
+    #[serde(default)]
+    pub transport: Option<String>,
+    #[serde(default)]
+    pub command: Option<String>,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub env: std::collections::HashMap<String, String>,
+    #[serde(default)]
+    pub allowed_domains: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -58,7 +70,12 @@ impl Default for AppConfig {
             indexing_settings: IndexingSettings {
                 chunk_size: 500,
                 chunk_overlap: 20,
-                separators: vec!["\n\n".to_string(), "\n".to_string(), ". ".to_string(), " ".to_string()],
+                separators: vec![
+                    "\n\n".to_string(),
+                    "\n".to_string(),
+                    ". ".to_string(),
+                    " ".to_string(),
+                ],
             },
         }
     }
@@ -98,4 +115,3 @@ pub struct SearchResult {
     pub source: String,
     pub metadata: Option<FileMetadata>,
 }
-
