@@ -74,8 +74,17 @@ The app supports the Model Context Protocol (MCP) for expanding its capabilities
 
 ## Development & Builds
 
-### Linux Executable (Bundled)
-The native Linux executable and its bundles (.deb, .AppImage) are generated using the Tauri build command:
+### Windows Build
+To create a standalone Windows installer:
+1. Ensure you have **Microsoft C++ Build Tools**, **Rust MSVC toolchain**, and **WebView2** installed.
+2. Run:
+   ```bash
+   npm ci
+   npm run tauri:build
+   ```
+
+### Linux Cross-Compilation
+To build the Windows executable on Ubuntu:
 ```bash
 npm run tauri:linux
 ```

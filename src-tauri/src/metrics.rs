@@ -1,10 +1,8 @@
-use serde::{Deserialize, Serialize};
+use serde::{Serialize, Deserialize};
 use std::collections::HashMap;
-use std::fs;
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
-
-const MAX_METRIC_ENTRIES: usize = 1_000;
+use std::fs;
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct MetricEntry {
@@ -31,17 +29,13 @@ impl MetricsState {
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs();
-
+        
         self.entries.push(MetricEntry {
             timestamp,
             name: name.to_string(),
             value,
             metadata,
         });
-        if self.entries.len() > MAX_METRIC_ENTRIES {
-            let excess = self.entries.len() - MAX_METRIC_ENTRIES;
-            self.entries.drain(..excess);
-        }
     }
 
     pub fn get_summary(&self) -> HashMap<String, f64> {
@@ -56,7 +50,7 @@ impl MetricsState {
 pub static METRICS: OnceLock<Mutex<MetricsState>> = OnceLock::new();
 
 pub fn init_metrics() {
-    METRICS.get_or_init(|| Mutex::new(MetricsState::new()));
+    METRICS.set(Mutex::new(MetricsState::new())).expect("Failed to initialize metrics");
 }
 
 pub fn record(name: &str, value: f64, metadata: HashMap<String, String>) {

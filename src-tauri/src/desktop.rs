@@ -1,14 +1,12 @@
 use crate::agent::{AgentLoop, AgentState, TimelineStep};
 use crate::config::{add_index_folder as add_folder, load_config_from, save_config_to};
-use crate::db::Database;
-use crate::memory::{MemoryManager, WorkspaceInstructions};
-use crate::metrics::init_metrics;
+use crate::metrics::{init_metrics, METRICS};
 use crate::models::{AppConfig, SearchResult};
 use crate::ollama::OllamaClient;
 use crate::rag::RagPipeline;
 use crate::scheduler::Scheduler;
-use std::fs;
-use std::path::{Path, PathBuf};
+use crate::search::search_by_name;
+use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use tauri::{App, Manager, State};
 
@@ -20,12 +18,10 @@ pub(super) struct AppState {
 
 pub(super) fn initialize(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     init_metrics();
-    let app_data_dir = app.path().app_data_dir()?;
-    ensure_app_data_dir(&app_data_dir)?;
-    let config_path = app_data_dir.join("config.json");
+    let config_path = app.path().app_data_dir()?.join("config.json");
     let config = load_config_from(&config_path)?;
 
-    let db_path = app_data_dir.join("ai-assistant.db");
+    let db_path = app.path().app_data_dir()?.join("ai-assistant.db");
     let database = Database::new(db_path.to_string_lossy().as_ref())
         .map_err(|error| format!("Could not initialize agent database: {error}"))?;
     let provider = Arc::new(OllamaClient::new(
@@ -42,7 +38,7 @@ pub(super) fn initialize(app: &mut App) -> Result<(), Box<dyn std::error::Error>
         pipeline,
         Vec::new(),
         config.agent_settings.max_steps,
-        MemoryManager::new(app_data_dir),
+        MemoryManager::new(app.path().app_data_dir()?),
         WorkspaceInstructions::load_from_files(Vec::new())
             .map_err(|error| format!("Could not load workspace instructions: {error}"))?,
         Scheduler::new(),
@@ -131,11 +127,10 @@ pub(super) async fn search_files(
     query: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<SearchResult>, String> {
-    let query = query.trim().to_lowercase();
+    let query = query.trim().to_string();
     if query.is_empty() {
         return Ok(Vec::new());
     }
-
     let folders = state
         .config
         .read()
@@ -178,8 +173,9 @@ pub(super) fn write_file(
     content: Vec<u8>,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-    let config = state.config.read().map_err(|e| e.to_string())?;
-    let file_manager = crate::mcp::file_tools::FileToolManager::new(&config);
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(
+        &*state.config.read().map_err(|e| e.to_string())?,
+    );
 
     match file_manager.write_file(&PathBuf::from(path), &content) {
         Ok(_) => Ok("File written successfully".to_string()),
@@ -215,16 +211,36 @@ pub(super) async fn start_goal(goal: String, state: State<'_, AppState>) -> Resu
     if goal.is_empty() {
         return Err("A goal is required.".to_string());
     }
+}
 
-    let mut agent_loop_opt = state.agent_loop.lock().await;
-    if let Some(ref mut agent_loop) = *agent_loop_opt {
-        agent_loop
-            .run_goal(goal)
-            .await
-            .map_err(|error| error.to_string())
-    } else {
-        Err("AgentLoop not initialized".to_string())
+#[tauri::command]
+pub(super) fn read_file(path: String, state: State<'_, AppState>) -> Result<String, String> {
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(
+        &*state.config.lock().map_err(|e| e.to_string())?,
+    );
+
+    match file_manager.read_file(&PathBuf::from(path)) {
+        Ok(content) => Ok(String::from_utf8_lossy(&content).to_string()),
+        Err(e) => Err(e.to_string()),
     }
+}
+
+#[tauri::command]
+pub(super) fn undo_last_operation(state: State<'_, AppState>) -> Result<String, String> {
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(
+        &*state.config.lock().map_err(|e| e.to_string())?,
+    );
+
+    match file_manager.undo() {
+        Ok(_) => Ok("Undo successful".to_string()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+pub(super) fn save_metrics_app(state: State<'_, AppState>) -> Result<(), String> {
+    let path = state.config_path.parent().unwrap().join("metrics.json");
+    crate::metrics::save_metrics(path.to_str().unwrap()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

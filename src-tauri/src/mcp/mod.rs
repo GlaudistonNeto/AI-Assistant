@@ -6,6 +6,7 @@ pub mod lifecycle;
 pub mod ollama;
 pub mod permissions;
 pub mod types;
+        main
 
 pub use lifecycle::{LifecycleConfig, McpLifecycle, McpLifecycleManager, RestartHistory};
 pub use types::*;

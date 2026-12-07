@@ -1,8 +1,12 @@
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use crate::config::AppConfig;
 use crate::errors::McpError;
 use crate::models::AppConfig;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+        main
 
 pub struct FileToolManager {
     pub allowed_paths: Vec<PathBuf>,
@@ -79,6 +83,7 @@ impl FileToolManager {
     }
 
     pub fn undo(&self) -> Result<(), McpError> {
+        main
         let mut history = self.history.lock().unwrap();
         if let Some(op) = history.pop() {
             if op.operation_type == "write" {
