@@ -10,6 +10,8 @@ use std::path::PathBuf;
 
 const MAX_PROMPT_MEMORIES: usize = 15;
 
+const MAX_PROMPT_MEMORIES: usize = 15;
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub enum AgentAction {
     CallTool {
@@ -25,9 +27,50 @@ pub enum AgentAction {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+pub enum StepType {
+    Sequential,
+    Parallel,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AgentPlan {
     pub description: String,
-    pub steps: Vec<String>,
+    pub steps: Vec<StepEntry>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct StepEntry {
+    pub description: String,
+    pub step_type: StepType,
+    pub action: Option<AgentAction>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub enum StepStatus {
+    Pending,
+    Running,
+    Completed,
+    Failed,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct TimelineStep {
+    pub id: usize,
+    pub description: String,
+    pub status: StepStatus,
+    pub action: Option<AgentAction>,
+    pub error: Option<String>,
+    pub progress: f32,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub enum AgentState {
+    Idle,
+    Planning,
+    Executing,
+    AwaitingApproval,
+    Error(String),
+    Success,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
@@ -179,10 +222,13 @@ impl AgentLoop {
                     }
                 }
             }
+        }
 
             // 3. Final response
             self.state = AgentState::Success;
             return Ok("Goal achieved".to_string());
         }
+
+        Ok("Goal achieved".to_string())
     }
 }

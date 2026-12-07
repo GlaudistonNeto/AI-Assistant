@@ -1,17 +1,12 @@
-<<<<<<< HEAD
 use std::path::{Path, PathBuf};
-use std::fs::{self, File};
-use std::io::{Write, Read};
-use anyhow::{Context, Result, anyhow};
 use std::sync::Mutex;
 use crate::config::AppConfig;
-=======
 use crate::errors::McpError;
 use crate::models::AppConfig;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
->>>>>>> bf5fb52 (way more functional app)
+        main
 
 pub struct FileToolManager {
     pub allowed_paths: Vec<PathBuf>,
@@ -77,9 +72,6 @@ impl FileToolManager {
         Ok(())
     }
 
-<<<<<<< HEAD
-    pub fn undo(&self) -> Result<()> {
-=======
     pub fn read_file(&self, path: &Path) -> Result<Vec<u8>, McpError> {
         if !self.is_path_safe(path)? {
             return Err(McpError::TransportError(
@@ -91,7 +83,7 @@ impl FileToolManager {
     }
 
     pub fn undo(&self) -> Result<(), McpError> {
->>>>>>> bf5fb52 (way more functional app)
+        main
         let mut history = self.history.lock().unwrap();
         if let Some(op) = history.pop() {
             if op.operation_type == "write" {

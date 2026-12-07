@@ -12,6 +12,7 @@ pub fn search_by_name(folders: &[std::path::PathBuf], query: &str) -> Vec<Search
                     results.push(SearchResult {
                         name: file_name.into_owned(),
                         path: path.to_string_lossy().into_owned(),
+                        folder: folder.to_string_lossy().into_owned(),
                         snippet: None,
                         source: "Metadata".to_string(),
                         metadata: None,

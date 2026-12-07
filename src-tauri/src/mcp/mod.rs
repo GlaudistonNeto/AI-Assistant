@@ -4,11 +4,9 @@ pub mod file_tools;
 pub mod integrations;
 pub mod lifecycle;
 pub mod ollama;
-<<<<<<< HEAD
-=======
 pub mod permissions;
 pub mod types;
->>>>>>> bf5fb52 (way more functional app)
+        main
 
 pub use lifecycle::{LifecycleConfig, McpLifecycle, McpLifecycleManager, RestartHistory};
 pub use types::*;

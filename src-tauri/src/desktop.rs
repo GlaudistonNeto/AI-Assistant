@@ -51,6 +51,10 @@ pub(super) fn initialize(app: &mut App) -> Result<(), Box<dyn std::error::Error>
     Ok(())
 }
 
+fn ensure_app_data_dir(path: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(path)
+}
+
 #[tauri::command]
 pub(super) fn get_index_folders(state: State<'_, AppState>) -> Result<Vec<String>, String> {
     let config = state
@@ -133,22 +137,28 @@ pub(super) async fn search_files(
         .map_err(|error| format!("Could not read app configuration: {error}"))?
         .index_folders
         .clone();
+
     let mut results = Vec::new();
     for folder in folders {
-        let path = PathBuf::from(folder);
-        if let Ok(entries) = fs::read_dir(path) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_file() {
-                    if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
-                        if name.to_lowercase().contains(&query.to_lowercase()) {
-                            results.push(SearchResult {
-                                path: path.to_string_lossy().into_owned(),
-                                name: name.to_string(),
-                                folder: folder.to_string_lossy().into_owned(),
-                            });
-                        }
-                    }
+        // Borrow `folder` so it can still be used when building the result.
+        let Ok(entries) = fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
+                if name.to_lowercase().contains(&query) {
+                    results.push(SearchResult {
+                        path: path.to_string_lossy().into_owned(),
+                        name: name.to_string(),
+                        folder: folder.to_string_lossy().into_owned(),
+                        snippet: None,
+                        source: "filesystem".to_string(),
+                        metadata: None,
+                    });
                 }
             }
         }
@@ -174,12 +184,10 @@ pub(super) fn write_file(
 }
 
 #[tauri::command]
-pub(super) fn read_file(
-    path: String,
-    state: State<'_, AppState>,
-) -> Result<String, String> {
-    let file_manager = crate::mcp::file_tools::FileToolManager::new(&state.config.lock().map_err(|e| e.to_string())?);
-    
+pub(super) fn read_file(path: String, state: State<'_, AppState>) -> Result<String, String> {
+    let config = state.config.read().map_err(|e| e.to_string())?;
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(&config);
+
     match file_manager.read_file(&PathBuf::from(path)) {
         Ok(content) => Ok(String::from_utf8_lossy(&content).to_string()),
         Err(e) => Err(e.to_string()),
@@ -187,19 +195,21 @@ pub(super) fn read_file(
 }
 
 #[tauri::command]
-pub(super) fn undo_last_operation(
-    state: State<'_, AppState>,
-) -> Result<String, String> {
-    let file_manager = crate::mcp::file_tools::FileToolManager::new(&state.config.lock().map_err(|e| e.to_string())?);
-    
+pub(super) fn undo_last_operation(state: State<'_, AppState>) -> Result<String, String> {
+    let config = state.config.read().map_err(|e| e.to_string())?;
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(&config);
+
     match file_manager.undo() {
         Ok(_) => Ok("Undo successful".to_string()),
         Err(e) => Err(e.to_string()),
     }
 }
-    let query = query.trim().to_string();
-    if query.is_empty() {
-        return Ok(Vec::new());
+
+#[tauri::command]
+pub(super) async fn start_goal(goal: String, state: State<'_, AppState>) -> Result<String, String> {
+    let goal = goal.trim();
+    if goal.is_empty() {
+        return Err("A goal is required.".to_string());
     }
 }
 
@@ -234,41 +244,45 @@ pub(super) fn save_metrics_app(state: State<'_, AppState>) -> Result<(), String>
 }
 
 #[tauri::command]
-pub(super) fn write_file(
-    path: String,
-    content: Vec<u8>,
+pub(super) async fn get_timeline(state: State<'_, AppState>) -> Result<Vec<TimelineStep>, String> {
+    let agent_loop_opt = state.agent_loop.lock().await;
+    if let Some(ref agent_loop) = *agent_loop_opt {
+        Ok(agent_loop.timeline.clone())
+    } else {
+        Err("AgentLoop not initialized".to_string())
+    }
+}
+
+#[tauri::command]
+pub(super) async fn handle_approval(
+    approved: bool,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-    let file_manager = crate::mcp::file_tools::FileToolManager::new(
-        &state.config.lock().map_err(|e| e.to_string())?,
-    );
-
-    match file_manager.write_file(&PathBuf::from(path), &content) {
-        Ok(_) => Ok("File written successfully".to_string()),
-        Err(e) => Err(e.to_string()),
+    let mut agent_loop_opt = state.agent_loop.lock().await;
+    if let Some(ref mut agent_loop) = *agent_loop_opt {
+        if approved {
+            agent_loop.state = AgentState::Executing;
+            Ok("Approved and continuing".to_string())
+        } else {
+            agent_loop.state = AgentState::Error("Action rejected by user".to_string());
+            Ok("Rejected".to_string())
+        }
+    } else {
+        Err("AgentLoop not initialized".to_string())
     }
 }
 
-#[tauri::command]
-pub(super) fn read_file(path: String, state: State<'_, AppState>) -> Result<String, String> {
-    let file_manager = crate::mcp::file_tools::FileToolManager::new(
-        &state.config.lock().map_err(|e| e.to_string())?,
-    );
+#[cfg(test)]
+mod tests {
+    use super::ensure_app_data_dir;
 
-    match file_manager.read_file(&PathBuf::from(path)) {
-        Ok(content) => Ok(String::from_utf8_lossy(&content).to_string()),
-        Err(e) => Err(e.to_string()),
-    }
-}
+    #[test]
+    fn creates_missing_app_data_directory() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let app_data_dir = temp_dir.path().join("nested").join("app-data");
 
-#[tauri::command]
-pub(super) fn undo_last_operation(state: State<'_, AppState>) -> Result<String, String> {
-    let file_manager = crate::mcp::file_tools::FileToolManager::new(
-        &state.config.lock().map_err(|e| e.to_string())?,
-    );
+        ensure_app_data_dir(&app_data_dir).unwrap();
 
-    match file_manager.undo() {
-        Ok(_) => Ok("Undo successful".to_string()),
-        Err(e) => Err(e.to_string()),
+        assert!(app_data_dir.is_dir());
     }
 }
