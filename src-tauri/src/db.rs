@@ -1,17 +1,21 @@
+use crate::errors::DbError;
 use crate::models::{FileMetadata, Fragment};
 use crate::retrieval::RetrievalResult;
 use hnsw_rs::prelude::*;
-use rusqlite::{params, types::Type, Connection, Result};
+use rusqlite::{params, types::Type};
 use std::sync::Mutex;
 
+type Result<T> = std::result::Result<T, DbError>;
+
 const HNSW_MAX_CONNECTIONS: usize = 16;
+
 const HNSW_MAX_ELEMENTS: usize = 100_000;
 const HNSW_MAX_LAYER: usize = 16;
 const HNSW_EF_CONSTRUCTION: usize = 200;
 const HNSW_EF_SEARCH: usize = 64;
 
 fn decode_vector(bytes: &[u8]) -> rusqlite::Result<Vec<f32>> {
-    if bytes.len() % std::mem::size_of::<f32>() != 0 {
+    if !bytes.len().is_multiple_of(std::mem::size_of::<f32>()) {
         return Err(rusqlite::Error::FromSqlConversionFailure(
             3,
             Type::Blob,
@@ -23,8 +27,10 @@ fn decode_vector(bytes: &[u8]) -> rusqlite::Result<Vec<f32>> {
     }
 
     Ok(bytes
-        .chunks_exact(std::mem::size_of::<f32>())
-        .map(|chunk| f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+        .as_chunks::<{ std::mem::size_of::<f32>() }>()
+        .0
+        .iter()
+        .map(|chunk| f32::from_le_bytes(*chunk))
         .collect())
 }
 
@@ -62,16 +68,19 @@ const FILE_COLUMNS: &str =
 const FRAGMENT_COLUMNS: &str = "id, file_id, content, vector, page, section, last_modified";
 
 pub struct Database {
-    conn: Connection,
+    pool: r2d2::Pool<r2d2_sqlite::SqliteConnectionManager>,
     index: Mutex<Hnsw<f32, DistL2>>,
 }
 
 impl Database {
     pub fn new(path: &str) -> Result<Self> {
-        let conn = Connection::open(path)?;
-        conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+        let manager = r2d2_sqlite::SqliteConnectionManager::file(path);
+        let pool = r2d2::Pool::builder()
+            .max_size(16)
+            .build(manager)
+            .map_err(|e| DbError::ConnectionError(e.to_string()))?;
         let db = Database {
-            conn,
+            pool,
             index: Mutex::new(Hnsw::<f32, DistL2>::new(
                 HNSW_MAX_CONNECTIONS,
                 HNSW_MAX_ELEMENTS,
@@ -86,7 +95,11 @@ impl Database {
     }
 
     fn create_tables(&self) -> Result<()> {
-        self.conn.execute(
+        let conn = self
+            .pool
+            .get()
+            .map_err(|e| DbError::ConnectionError(e.to_string()))?;
+        conn.execute(
             "CREATE TABLE IF NOT EXISTS file_metadata (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 path_text_not_null TEXT NOT NULL UNIQUE,
@@ -102,7 +115,7 @@ impl Database {
             )",
             [],
         )?;
-        self.conn.execute(
+        conn.execute(
             "CREATE TABLE IF NOT EXISTS fragments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 file_id INTEGER NOT NULL,
@@ -121,16 +134,24 @@ impl Database {
     /// Reloads every stored vector into the in-memory HNSW index.
     /// Needed because the index is not persisted between runs.
     fn rebuild_index(&self) -> Result<()> {
-        let mut stmt = self.conn.prepare("SELECT id, vector FROM fragments")?;
-        let rows = stmt.query_map([], |row| {
-            let id: i64 = row.get(0)?;
-            let bytes: Vec<u8> = row.get(1)?;
-            Ok((id, decode_vector(&bytes)?))
-        })?;
+        let conn = self
+            .pool
+            .get()
+            .map_err(|e| DbError::ConnectionError(e.to_string()))?;
+        let mut stmt = conn
+            .prepare("SELECT id, vector FROM fragments ")
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+        let rows = stmt
+            .query_map([], |row| {
+                let id: i64 = row.get(0)?;
+                let bytes: Vec<u8> = row.get(1)?;
+                Ok((id, decode_vector(&bytes)?))
+            })
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
 
         let index = self.index.lock().unwrap();
         for row in rows {
-            let (id, vector) = row?;
+            let (id, vector) = row.map_err(|e| DbError::QueryError(e.to_string()))?;
             index.insert((&vector, id as usize));
         }
         Ok(())
@@ -143,8 +164,12 @@ impl Database {
             .flat_map(|value| value.to_le_bytes())
             .collect();
 
-        // Insert into SQLite first so we get the real row id for the index.
-        self.conn.execute(
+        let conn = self
+            .pool
+            .get()
+            .map_err(|e| DbError::ConnectionError(e.to_string()))?;
+
+        conn.execute(
             "INSERT INTO fragments (file_id, content, vector, page, section, last_modified)
             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![
@@ -155,8 +180,9 @@ impl Database {
                 fragment.section,
                 fragment.last_modified
             ],
-        )?;
-        let new_id = self.conn.last_insert_rowid() as usize;
+        )
+        .map_err(|e| DbError::QueryError(e.to_string()))?;
+        let new_id = conn.last_insert_rowid() as usize;
 
         let index = self.index.lock().unwrap();
         index.insert((&fragment.vector, new_id));
@@ -165,40 +191,50 @@ impl Database {
 
     pub fn delete_file(&self, file_id: i64) -> Result<()> {
         // Fragments reference file_metadata, so they must go first.
-        let tx = self.conn.unchecked_transaction()?;
-        tx.execute(
-            "DELETE FROM fragments WHERE file_id = ?1",
-            params![file_id],
-        )?;
-        tx.execute(
-            "DELETE FROM file_metadata WHERE id = ?1",
-            params![file_id],
-        )?;
-        tx.commit()?;
+        let conn = self
+            .pool
+            .get()
+            .map_err(|e| DbError::ConnectionError(e.to_string()))?;
+        let tx = conn
+            .unchecked_transaction()
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+        tx.execute("DELETE FROM fragments WHERE file_id = ?1", params![file_id])
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+        tx.execute("DELETE FROM file_metadata WHERE id = ?1", params![file_id])
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
+        tx.commit()
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
         // Note: hnsw_rs has no removal; stale ids are filtered out in
         // search because they no longer exist in SQLite.
         Ok(())
     }
 
     pub fn delete_fragments_by_file_id(&self, file_id: i64) -> Result<()> {
-        self.conn.execute(
-            "DELETE FROM fragments WHERE file_id = ?1",
-            params![file_id],
-        )?;
+        let conn = self
+            .pool
+            .get()
+            .map_err(|e| DbError::ConnectionError(e.to_string()))?;
+        conn.execute("DELETE FROM fragments WHERE file_id = ?1", params![file_id])
+            .map_err(|e| DbError::QueryError(e.to_string()))?;
         // Note: hnsw_rs has no removal; stale ids are filtered out in
         // search because they no longer exist in SQLite.
         Ok(())
     }
 
     /// Nearest-neighbour lookup returning full fragments, ordered by distance.
-    pub fn search_fragment_records(&self, query_vector: &[f32], top_k: usize) -> Result<Vec<Fragment>> {
+    pub fn search_fragment_records(
+        &self,
+        query_vector: &[f32],
+        top_k: usize,
+    ) -> Result<Vec<Fragment>> {
         let neighbours = {
             let index = self.index.lock().unwrap();
             index.search(query_vector, top_k, HNSW_EF_SEARCH.max(top_k))
         };
 
+        let conn = self.pool.get()?;
         let sql = format!("SELECT {} FROM fragments WHERE id = ?1", FRAGMENT_COLUMNS);
-        let mut stmt = self.conn.prepare(&sql)?;
+        let mut stmt = conn.prepare(&sql)?;
 
         let mut results = Vec::with_capacity(neighbours.len());
         for n in neighbours {
@@ -212,7 +248,11 @@ impl Database {
     }
 
     /// Same search, mapped to `RetrievalResult` for the retrieval module.
-    pub fn search_fragments(&self, query_embedding: &[f32], top_k: usize) -> Result<Vec<RetrievalResult>> {
+    pub fn search_fragments(
+        &self,
+        query_embedding: &[f32],
+        top_k: usize,
+    ) -> Result<Vec<RetrievalResult>> {
         Ok(self
             .search_fragment_records(query_embedding, top_k)?
             .into_iter()
@@ -224,24 +264,27 @@ impl Database {
     }
 
     pub fn get_all_fragments(&self) -> Result<Vec<Fragment>> {
-        let sql = format!("SELECT {} FROM fragments", FRAGMENT_COLUMNS);
-        let mut stmt = self.conn.prepare(&sql)?;
+        let conn = self.pool.get()?;
+        let sql = format!("SELECT {} FROM fragments ", FRAGMENT_COLUMNS);
+        let mut stmt = conn.prepare(&sql)?;
         let rows = stmt.query_map([], row_to_fragment)?;
-        rows.collect()
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
     pub fn get_file_by_path(&self, path: &str) -> Result<Option<FileMetadata>> {
+        let conn = self.pool.get()?;
         let sql = format!(
             "SELECT {} FROM file_metadata WHERE path_text_not_null = ?1",
             FILE_COLUMNS
         );
-        let mut stmt = self.conn.prepare(&sql)?;
+        let mut stmt = conn.prepare(&sql)?;
         let mut rows = stmt.query_map([path], row_to_file)?;
-        rows.next().transpose()
+        Ok(rows.next().transpose()?)
     }
 
     pub fn insert_or_update_file(&self, meta: &FileMetadata) -> Result<()> {
-        self.conn.execute(
+        let conn = self.pool.get()?;
+        conn.execute(
             "INSERT INTO file_metadata (path_text_not_null, name, size_integer_not_null, extension, permissions, owner, last_modified, hash, status, is_supported)
             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
             ON CONFLICT(path_text_not_null) DO UPDATE SET
@@ -253,7 +296,7 @@ impl Database {
                 last_modified=excluded.last_modified,
                 hash=excluded.hash,
                 status=excluded.status,
-                is_supported=excluded.is_supported",
+                is_supported=excluded.is_supported ",
             params![
                 meta.path,
                 meta.name,
@@ -271,9 +314,10 @@ impl Database {
     }
 
     pub fn get_all_files(&self) -> Result<Vec<FileMetadata>> {
-        let sql = format!("SELECT {} FROM file_metadata", FILE_COLUMNS);
-        let mut stmt = self.conn.prepare(&sql)?;
+        let conn = self.pool.get()?;
+        let sql = format!("SELECT {} FROM file_metadata ", FILE_COLUMNS);
+        let mut stmt = conn.prepare(&sql)?;
         let rows = stmt.query_map([], row_to_file)?;
-        rows.collect()
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 }

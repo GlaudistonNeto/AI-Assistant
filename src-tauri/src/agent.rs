@@ -1,12 +1,12 @@
-use crate::mcp::{McpClient, McpTool};
-use crate::ollama::OllamaProvider;
-use crate::rag::RagPipeline;
+use crate::mcp::McpClient;
 use crate::memory::{MemoryManager, MemoryScope, WorkspaceInstructions};
+use crate::rag::RagPipeline;
 use crate::scheduler::Scheduler;
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use std::path::PathBuf;
+
+const MAX_PROMPT_MEMORIES: usize = 15;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub enum AgentAction {
@@ -46,7 +46,7 @@ pub struct TimelineStep {
     pub progress: f32,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 pub enum AgentState {
     Idle,
     Planning,
@@ -66,6 +66,7 @@ pub struct AgentLoop {
     pub memory_manager: MemoryManager,
     pub workspace_instructions: WorkspaceInstructions,
     pub scheduler: Scheduler,
+    pub pending_action: Option<AgentAction>,
 }
 
 impl AgentLoop {
@@ -87,11 +88,13 @@ impl AgentLoop {
             memory_manager,
             workspace_instructions,
             scheduler,
+            pending_action: None,
         }
     }
 
     pub async fn run_goal(&mut self, goal: &str) -> Result<String> {
         self.current_step = 0;
+        self.timeline.clear();
         self.state = AgentState::Planning;
         let mut context = goal.to_string();
 
@@ -106,51 +109,62 @@ impl AgentLoop {
             }
 
             // 1. Get plan from Ollama
-            self.state = AgentState::Planning;
-            // Fetch relevant memories to enrich the prompt
-            let memory_keys = self.memory_manager.list_memories(MemoryScope::Session).await?;
-            let mut memory_context = String::new();
-            for key in memory_keys {
-                if let Ok(val) = self.memory_manager.get_memory(MemoryScope::Session, &key).await {
-                    memory_context.push_str(&format!("Memory [{}]: {}\n", key, val));
+            if self.state == AgentState::Planning {
+                // Fetch relevant memories to enrich the prompt
+                let memory_keys = self
+                    .memory_manager
+                    .list_memories(MemoryScope::Session)
+                    .await?;
+                let mut memory_context = String::new();
+
+                for key in memory_keys.iter().take(MAX_PROMPT_MEMORIES) {
+                    if let Ok(val) = self
+                        .memory_manager
+                        .get_memory(MemoryScope::Session, key)
+                        .await
+                    {
+                        let entry = format!("Memory [{}]: {}\n", key, val);
+                        if memory_context.len() + entry.len() < 4096 {
+                            memory_context.push_str(&entry);
+                        }
+                    }
                 }
+
+                let _prompt = format!(
+                    "Goal: {}\n\nContext/Memory:\n{}\n\nInstructions:\n{}\n\nGenerate a plan.",
+                    goal, memory_context, context
+                );
+
+                // This is a placeholder for the actual LLM call using OllamaProvider
+                // For now, let's simulate the plan extraction
+                let plan = AgentPlan {
+                    description: "Plan for goal".to_string(),
+                    steps: vec!["step 1".to_string(), "step 2".to_string()],
+                };
+
+                let _ = plan;
+                self.state = AgentState::Executing;
             }
 
-            let prompt = format!(
-                "Goal: {}\n\nContext/Memory:\n{}\n\nInstructions:\n{}\n\nGenerate a plan.",
-                goal, memory_context, context
-            );
-
-            // This is a placeholder for the actual LLM call using OllamaProvider
-            // For now, let's simulate the plan extraction
-            let plan = AgentPlan {
-                description: "Plan for goal".to_string(),
-                steps: vec!["step 1".to_string(), "step 2".to_string()],
-            };
-
             // 2. Execute steps
-            self.state = AgentState::Executing;
-            for step_desc in plan.steps {
+            if self.state == AgentState::Executing {
+                // This is a simplified mock for the loop execution
+                // Real implementation would iterate over the plan steps
                 self.current_step += 1;
-                
                 let step_id = self.current_step;
-                let mut timeline_step = TimelineStep {
+
+                let timeline_step = TimelineStep {
                     id: step_id,
-                    description: step_desc.clone(),
+                    description: "Executing step".to_string(),
                     status: StepStatus::Running,
                     action: None,
                     error: None,
-                    progress: 0.0,
+                    progress: 50.0,
                 };
                 self.timeline.push(timeline_step.clone());
 
-                // Logic to decide which tool to call based on step
-                // and call it via McpClient
-                let result: Result<()> = async {
-                    // Simulate tool call or operation
-                    // If an error occurs, it will be caught here
-                    Ok(())
-                }.await;
+                // Simulation of a tool call that might need approval
+                let result: Result<()> = async { Ok(()) }.await;
 
                 match result {
                     Ok(_) => {
@@ -159,28 +173,37 @@ impl AgentLoop {
                         updated_step.progress = 100.0;
                         self.timeline[step_id - 1] = updated_step;
 
-                        // Record the completion in memory
-                        let _ = self.memory_manager.save_memory(
-                            MemoryScope::Session, 
-                            &format!("step_{}", step_id), 
-                            &format!("Completed step: {}", step_desc)
-                        ).await;
+                        let _ = self
+                            .memory_manager
+                            .save_memory(
+                                MemoryScope::Session,
+                                &format!("step_{}", step_id),
+                                &format!("Completed step: step {}", step_id),
+                            )
+                            .await;
                     }
                     Err(e) => {
                         let mut updated_step = self.timeline[step_id - 1].clone();
                         updated_step.status = StepStatus::Failed;
                         updated_step.error = Some(e.to_string());
                         self.timeline[step_id - 1] = updated_step;
-                        
+
                         self.state = AgentState::Error(e.to_string());
                         return Err(e);
                     }
                 }
             }
 
-            // 3. Final response
-            self.state = AgentState::Success;
-            return Ok("Goal achieved".to_string());
+            // 3. Check for AwaitingApproval
+            if self.state == AgentState::AwaitingApproval {
+                return Ok("Awaiting approval".to_string());
+            }
+
+            // 4. Final response
+            if self.current_step >= self.max_steps {
+                self.state = AgentState::Success;
+                return Ok("Goal achieved".to_string());
+            }
         }
     }
 }

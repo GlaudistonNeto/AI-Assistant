@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
-use std::sync::{Arc, Mutex};
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
@@ -34,13 +34,16 @@ impl Scheduler {
     pub fn submit_task(&self, description: String) -> Uuid {
         let id = Uuid::new_v4();
         let mut tasks = self.tasks.lock().unwrap();
-        tasks.insert(id, Task {
+        tasks.insert(
             id,
-            description,
-            status: TaskStatus::Pending,
-            progress: 0.0,
-            result: None,
-        });
+            Task {
+                id,
+                description,
+                status: TaskStatus::Pending,
+                progress: 0.0,
+                result: None,
+            },
+        );
         id
     }
 

@@ -114,7 +114,9 @@ impl Scanner {
             let meta = match e.metadata() {
                 Ok(m) => m,
                 Err(err) => {
-                    if err.io_error().map(|io| io.kind()) == Some(std::io::ErrorKind::PermissionDenied) {
+                    if err.io_error().map(|io| io.kind())
+                        == Some(std::io::ErrorKind::PermissionDenied)
+                    {
                         warn!("Skipping file {:?} - permission denied", path);
                     } else {
                         warn!("Skipping file {:?} - error: {}", path, err);
@@ -127,7 +129,11 @@ impl Scanner {
             // intentionally NOT added to `seen_paths`, so a previously indexed
             // file that now exceeds the limit is removed from the index.
             if meta.len() > max_file_size_bytes {
-                debug!("Skipping file {:?} - size {} exceeds limit", path, meta.len());
+                debug!(
+                    "Skipping file {:?} - size {} exceeds limit",
+                    path,
+                    meta.len()
+                );
                 continue;
             }
 
@@ -137,7 +143,10 @@ impl Scanner {
                 .to_string_lossy()
                 .to_string();
             if !Self::is_supported_extension(&ext) {
-                debug!("Skipping file {:?} - extension .{} not supported", path, ext);
+                debug!(
+                    "Skipping file {:?} - extension .{} not supported",
+                    path, ext
+                );
                 continue;
             }
 
@@ -297,7 +306,10 @@ mod tests {
 
         let git_dir = entries.iter().find(|e| e.file_name() == ".git").unwrap();
         let github_dir = entries.iter().find(|e| e.file_name() == ".github").unwrap();
-        let readme = entries.iter().find(|e| e.file_name() == "readme.txt").unwrap();
+        let readme = entries
+            .iter()
+            .find(|e| e.file_name() == "readme.txt")
+            .unwrap();
         let walk_root = entries.iter().find(|e| e.depth() == 0).unwrap();
 
         assert!(!Scanner::should_include(git_dir, &exclusions));
@@ -326,7 +338,9 @@ mod tests {
             .unwrap();
 
         assert_eq!(results.len(), 2);
-        assert!(!results.iter().any(|file| file.path.contains("node_modules")));
+        assert!(!results
+            .iter()
+            .any(|file| file.path.contains("node_modules")));
         assert_eq!(db.get_all_files().unwrap().len(), 2);
     }
 
@@ -374,7 +388,10 @@ mod tests {
 
         // Delete file1, then scan again
         fs::remove_file(&file1_path).unwrap();
-        let results = scanner.scan_directory(&db, root, &[], 50, tx).await.unwrap();
+        let results = scanner
+            .scan_directory(&db, root, &[], 50, tx)
+            .await
+            .unwrap();
 
         let all_files = db.get_all_files().unwrap();
         assert!(all_files
@@ -405,7 +422,10 @@ mod tests {
         assert_eq!(db.get_all_files().unwrap().len(), 1);
 
         scanner.is_cancelled.store(true, Ordering::SeqCst);
-        scanner.scan_directory(&db, root, &[], 50, tx).await.unwrap();
+        scanner
+            .scan_directory(&db, root, &[], 50, tx)
+            .await
+            .unwrap();
 
         // A cancelled scan must leave existing records untouched.
         assert_eq!(db.get_all_files().unwrap().len(), 1);

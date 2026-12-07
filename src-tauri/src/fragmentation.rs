@@ -27,7 +27,7 @@ pub fn fragment_text(
             while current_pos < text_len {
                 let end_pos = (current_pos + chunk_size).min(text_len);
                 let chunk_text = &text[current_pos..end_pos];
-                
+
                 chunks.push(Chunk {
                     id: uuid::Uuid::new_v4().to_string(),
                     text: chunk_text.to_string(),
@@ -119,17 +119,27 @@ mod tests {
         let text = "Paragraph one.\n\nParagraph two.\nParagraph three.\nParagraph four.";
         // Priority: \n\n > \n > . > " "
         let strategy = FragmentationStrategy::RecursiveCharacter(
-            vec!["\n\n".to_string(), "\n".to_string(), ". ".to_string(), " ".to_string()],
+            vec![
+                "\n\n".to_string(),
+                "\n".to_string(),
+                ". ".to_string(),
+                " ".to_string(),
+            ],
             20,
-            5
+            5,
         );
         let metadata = std::collections::HashMap::new();
         let chunks = fragment_text(text, strategy, 0, metadata);
-        
+
         // Preserve paragraph breaks and keep each paragraph in its own chunk.
         assert_eq!(chunks.len(), 4);
-        assert_eq!(chunks.iter().map(|chunk| chunk.text.as_str()).collect::<String>(), text);
-
+        assert_eq!(
+            chunks
+                .iter()
+                .map(|chunk| chunk.text.as_str())
+                .collect::<String>(),
+            text
+        );
     }
 
     #[test]
@@ -138,28 +148,39 @@ mod tests {
         let strategy = FragmentationStrategy::RecursiveCharacter(vec![" ".to_string()], 10, 2);
         let metadata = std::collections::HashMap::new();
         let chunks = fragment_text(text, strategy, 0, metadata);
-        
+
         // 42 ASCII bytes with a 10-byte limit produce four full chunks and a tail.
         assert_eq!(chunks.len(), 5);
-        assert_eq!(chunks.iter().map(|chunk| chunk.text.as_str()).collect::<String>(), text);
+        assert_eq!(
+            chunks
+                .iter()
+                .map(|chunk| chunk.text.as_str())
+                .collect::<String>(),
+            text
+        );
         for chunk in chunks {
             assert!(chunk.text.len() <= 10);
         }
-
     }
 
     #[test]
     fn test_fragment_text_recursive_character_min_size() {
         let text = "A B C D E F G H I J K L M N O P Q R S T U V W X Y Z";
-        // Separator is " ", but if it's too close to the start (less than min_chunk_size 5), 
+        // Separator is " ", but if it's too close to the start (less than min_chunk_size 5),
         // it should ignore it and look for others or fallback.
         let strategy = FragmentationStrategy::RecursiveCharacter(vec![" ".to_string()], 10, 5);
         let metadata = std::collections::HashMap::new();
         let chunks = fragment_text(text, strategy, 0, metadata);
-        
+
         // Because "A " is length 2 ( < 5), it will fall back to chunk_size 10.
         assert!(chunks.len() > 1);
-        assert_eq!(chunks.iter().map(|chunk| chunk.text.as_str()).collect::<String>(), text);
+        assert_eq!(
+            chunks
+                .iter()
+                .map(|chunk| chunk.text.as_str())
+                .collect::<String>(),
+            text
+        );
         for chunk in chunks {
             assert!(chunk.text.len() <= 10);
         }
@@ -173,5 +194,4 @@ mod tests {
         let chunks = fragment_text(text, strategy, 5, metadata);
         assert_eq!(chunks.len(), 4);
     }
-
 }

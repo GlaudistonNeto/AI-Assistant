@@ -1,9 +1,9 @@
+use crate::models::TextContent;
+use anyhow::{Context, Result};
+use serde_json::Value;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
-use anyhow::{Context, Result};
-use serde_json::Value;
-use crate::models::TextContent;
 
 pub trait TextExtractor {
     fn extract_text(&self, path: &Path) -> Result<TextContent>;
@@ -19,7 +19,8 @@ impl DefaultExtractor {
 
 impl TextExtractor for DefaultExtractor {
     fn extract_text(&self, path: &Path) -> Result<TextContent> {
-        let extension = path.extension()
+        let extension = path
+            .extension()
             .and_then(|s| s.to_str())
             .map(|s| s.to_lowercase())
             .unwrap_or_default();
@@ -27,7 +28,9 @@ impl TextExtractor for DefaultExtractor {
         match extension.as_str() {
             "txt" | "md" => self.extract_plain_text(path),
             "json" => self.extract_json_text(path),
-            "rs" | "js" | "ts" | "css" | "html" | "toml" | "yaml" | "yml" => self.extract_code_text(path),
+            "rs" | "js" | "ts" | "css" | "html" | "toml" | "yaml" | "yml" => {
+                self.extract_code_text(path)
+            }
             _ => Err(anyhow::anyhow!("Unsupported file format: {}", extension)),
         }
     }
@@ -65,8 +68,9 @@ impl DefaultExtractor {
     fn extract_json_text(&self, path: &Path) -> Result<TextContent> {
         let file = File::open(path).with_context(|| format!("Failed to open file: {:?}", path))?;
         let reader = BufReader::new(file);
-        let value: Value = serde_json::from_reader(reader).with_context(|| format!("Failed to parse JSON from: {:?}", path))?;
-        
+        let value: Value = serde_json::from_reader(reader)
+            .with_context(|| format!("Failed to parse JSON from: {:?}", path))?;
+
         let mut flattened = Vec::new();
         self.flatten_json(&value, "".to_string(), &mut flattened);
         Ok(TextContent {
@@ -79,7 +83,11 @@ impl DefaultExtractor {
         match value {
             Value::Object(map) => {
                 for (k, v) in map {
-                    let new_key = if prefix.is_empty() { k.clone() } else { format!("{}.{}", prefix, k) };
+                    let new_key = if prefix.is_empty() {
+                        k.clone()
+                    } else {
+                        format!("{}.{}", prefix, k)
+                    };
                     self.flatten_json(v, new_key, result);
                 }
             }

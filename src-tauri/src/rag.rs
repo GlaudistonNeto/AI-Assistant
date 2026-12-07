@@ -1,14 +1,14 @@
-use crate::ollama::OllamaProvider;
-use crate::retrieval::{retrieve};
 use crate::db::Database;
+use crate::ollama::OllamaProvider;
+use crate::retrieval::retrieve;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 pub struct RagPipeline {
     pub ollama_url: String,
     pub embedding_model: String,
     pub provider: Arc<dyn OllamaProvider>,
-    pub db: Database,
+    pub db: Arc<Mutex<Database>>,
 }
 
 impl RagPipeline {
@@ -22,29 +22,30 @@ impl RagPipeline {
             ollama_url,
             embedding_model,
             provider,
-            db,
+            db: Arc::new(Mutex::new(db)),
         }
     }
 
-    pub async fn generate_response(
-        &self,
-        query: &str,
-    ) -> anyhow::Result<String> {
+    pub async fn generate_response(&self, query: &str) -> anyhow::Result<String> {
         // 1. Generate embedding for the query
-        let query_embedding = self.provider.generate_embeddings(&self.embedding_model, query).await?;
+        let query_embedding = self
+            .provider
+            .generate_embeddings(&self.embedding_model, query)
+            .await?;
 
         // 2. Retrieve relevant fragments from the database
-        let results = retrieve(&self.db, &query_embedding, 5)?;
+        let db = self
+            .db
+            .lock()
+            .map_err(|_| anyhow::anyhow!("RAG database lock was poisoned"))?;
+        let results = retrieve(&*db, &query_embedding, 5)?;
 
         // 3. Construct the prompt with retrieved context
         let mut context = String::new();
         for result in results {
             // In a production scenario, we'd fetch the actual content from the fragment object
             // but for now, we'll assume the ID is sufficient for this step.
-            context.push_str(&format!(
-                "Source ID: {}\n---\n",
-                result.chunk_id
-            ));
+            context.push_str(&format!("Source ID: {}\n---\n", result.chunk_id));
         }
 
         let prompt = format!(

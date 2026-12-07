@@ -192,6 +192,78 @@ main {
   list-style: none;
 }
 
+.timeline-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-bottom: 8px;
+  background: rgba(23, 30, 45, 0.5);
+}
+
+.timeline-item-running {
+  border-color: var(--accent);
+}
+
+.timeline-item-completed {
+  border-color: #4caf50;
+}
+
+.timeline-item-failed {
+  border-color: #f44336;
+}
+
+.timeline-step-number {
+  font-weight: 800;
+  font-size: 1.2em;
+  color: var(--muted);
+}
+
+.timeline-step-content {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.timeline-step-description {
+  font-weight: 600;
+}
+
+.timeline-step-status {
+  font-size: 0.8em;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: var(--line);
+}
+
+.timeline-progress-container {
+  width: 150px;
+  height: 8px;
+  background: var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.timeline-progress-bar {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 4px;
+}
+
+.timeline-action-details {
+  font-size: 0.8em;
+  color: var(--muted);
+  padding: 4px;
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .folder-item {
   display: flex;
   min-width: 0;
@@ -202,7 +274,6 @@ main {
   border-radius: 9px;
   background: rgba(16, 21, 34, 0.5);
 }
-
 .folder-path {
   overflow: hidden;
   flex: 1;
@@ -257,6 +328,30 @@ main {
 
 .search-form input::placeholder {
   color: #758198;
+}
+
+.goal-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.goal-form textarea {
+  width: 100%;
+  min-height: 84px;
+  resize: vertical;
+  padding: 12px 13px;
+  border: 1px solid #354057;
+  border-radius: 9px;
+  outline: none;
+  background: #101522;
+  color: #eef1f8;
+  font: inherit;
+}
+
+.goal-form textarea:focus {
+  border-color: #78ba9b;
+  box-shadow: 0 0 0 3px rgba(159, 227, 192, 0.1);
 }
 
 .status {
