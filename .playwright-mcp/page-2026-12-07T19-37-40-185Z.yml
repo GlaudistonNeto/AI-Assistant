@@ -1,0 +1,53 @@
+- generic [ref=e2]:
+  - banner [ref=e3]:
+    - generic [aria-hidden] [ref=e4]: A
+    - generic [ref=e5]:
+      - paragraph [ref=e6]: LOCAL KNOWLEDGE
+      - heading "AI Assistant" [level=1] [ref=e7]
+    - generic [ref=e8]: On-device search
+  - main [ref=e10]:
+    - generic [ref=e11]:
+      - paragraph [ref=e12]: YOUR FILES, WITHIN REACH
+      - heading "Find what you need." [level=2] [ref=e13]
+      - paragraph [ref=e14]: Search filenames in folders you choose. Your folder list stays on this device.
+    - region "Describe a goal" [ref=e15]:
+      - generic [ref=e17]:
+        - paragraph [ref=e18]: GOAL EXECUTION
+        - heading "Describe a goal" [level=3] [ref=e19]
+      - generic [ref=e20]:
+        - generic [ref=e21]: Goal
+        - textbox "Goal" [ref=e22]:
+          - /placeholder: What should the agent accomplish?
+        - button "Run goal" [ref=e23] [cursor=pointer]
+    - region "Your folders" [ref=e24]:
+      - generic [ref=e25]:
+        - generic [ref=e26]:
+          - paragraph [ref=e27]: SEARCH LOCATIONS
+          - heading "Your folders" [level=3] [ref=e28]
+        - button "Add folder" [ref=e29] [cursor=pointer]:
+          - generic [aria-hidden] [ref=e30]: +
+          - text: Add folder
+      - list
+      - paragraph [ref=e31]: Add a folder to search its files.
+    - region "Search by filename" [ref=e32]:
+      - generic [ref=e34]:
+        - paragraph [ref=e35]: FILE SEARCH
+        - heading "Search by filename" [level=3] [ref=e36]
+      - generic [ref=e37]:
+        - generic [ref=e38]: Search filenames
+        - searchbox "Search filenames" [ref=e39]
+        - button "Search" [ref=e40] [cursor=pointer]
+      - status [ref=e41]: Cannot read properties of undefined (reading 'invoke')
+      - list
+    - region "Action Timeline" [ref=e42]:
+      - generic [ref=e44]:
+        - paragraph [ref=e45]: AGENT PROGRESS
+        - heading "Action Timeline" [level=3] [ref=e46]
+      - generic [ref=e47]: Idle
+      - paragraph [ref=e49]: No active agent session.
+    - region "Awaiting Approval" [ref=e50]:
+      - generic [ref=e52]:
+        - paragraph [ref=e53]: REQUESTS
+        - heading "Awaiting Approval" [level=3] [ref=e54]
+      - paragraph [ref=e56]: No pending requests.
+  - contentinfo [ref=e57]: Files are searched locally on your computer.

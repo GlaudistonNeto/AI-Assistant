@@ -19,8 +19,8 @@ A local desktop application designed for both professional knowledge work ("Cowo
 - **Verifiable Sources:** Returns excerpts and direct paths for each result found.
 
 ## Architecture
-- **Backend:** Developed in Rust for high performance and memory safety.
-- **Frontend:** Native desktop interface for Windows (Tauri) and integrated terminal/IDE capabilities.
+- **Backend:** Developed in Rust, providing high-performance logic for RAG, agentic cycles, and local indexing.
+- **Frontend:** A native desktop interface built with Tauri, providing a smooth user experience on Windows and Linux.
 - **Agentic Framework:** Built on the Model Context Protocol (MCP) to provide a standardized tool-calling interface for the agent.
 - **Indexing:** Advanced processing and fragmentation of documents (PDF, DOCX, TXT) for high-speed retrieval.
 
@@ -55,7 +55,7 @@ A local desktop application designed for both professional knowledge work ("Cowo
 ### Running the App
 To start the development environment:
 ```bash
-npm ci
+npm install
 npm run tauri:dev
 ```
 
@@ -74,28 +74,71 @@ The app supports the Model Context Protocol (MCP) for expanding its capabilities
 
 ## Development & Builds
 
+### Linux Executable (Bundled)
+The native Linux executable and its bundles (.deb, .AppImage) are generated using the Tauri build command:
+```bash
+npm run tauri:linux
+```
+The binary is produced at `target/release/ai-assistant` and the bundles are located in `target/release/bundle/`.
+
+### Windows Executable (Cross-Compiled via cargo-xwin)
+To build the Windows executable on Linux without requiring administrative privileges, use the `cargo-xwin` runner:
+```bash
+npm run tauri:windows
+```
+This command cross-compiles the application for the `x86_64-pc-windows-msvc` target. The resulting binary is located at `target/x86_64-pc-windows-msvc/release/ai-assistant.exe`.
+
+### Native Windows Build (MSVC)
+For native builds on a Windows machine with the MSVC toolchain:
+1. Install **Microsoft C++ Build Tools**.
+2. Add the MSVC target to Rust:
+   ```bash
+   rustup target add x86_64-pc-windows-msvc
+   ```
+3. Run the build:
+   ```bash
+   npm run tauri:windows
+   ```
+3. Build:
+   ```bash
+   cargo build --release --target x86_64-pc-windows-msvc
+   ```
+The resulting installer can be generated with Tauri bundling.
+
+### Cross-Platform Build Scripts
+Use the provided build scripts:
+- **Linux**: `/home/spike/AI-Assistant/build.sh`
+- **Windows**: `/home/spike/AI-Assistant/build.bat`
+
 ### Windows Build
 To create a standalone Windows installer:
 1. Ensure you have **Microsoft C++ Build Tools**, **Rust MSVC toolchain**, and **WebView2** installed.
-2. Run:
+2. Add the Windows target to Rust:
+   ```bash
+   rustup target add x86_64-pc-windows-msvc
+   ```
+3. Install npm dependencies and build:
    ```bash
    npm ci
-   npm run tauri:build
+   npm run tauri:windows
    ```
 
-### Linux Cross-Compilation
-To build the Windows executable on Ubuntu:
-```bash
-sudo apt install clang lld llvm
-rustup target add x86_64-pc-windows-msvc
-cargo install --locked cargo-xwin
-npm ci
-npm run tauri:build -- --runner cargo-xwin --target x86_64-pc-windows-msvc --no-bundle --ci
-```
+The resulting installer is written to `src-tauri/target/release/bundle/msi/` (`.msi` installer) or `target/x86_64-pc-windows-msvc/release/ai-assistant.exe`.
 
-The resulting `ai-assistant.exe` is written to
-`target/x86_64-pc-windows-msvc/release/`. Windows needs the WebView2 Runtime to
-launch the app.
+### Linux Build
+To create a standalone Linux executable:
+1. Ensure you have **Rust** and required dependencies installed:
+   ```bash
+   sudo apt install clang lld llvm build-essential libssl-dev
+   rustup target add x86_64-unknown-linux-gnu
+   ```
+2. Install npm dependencies and build:
+   ```bash
+   npm ci
+   npm run tauri:linux
+   ```
+
+The resulting executable is written to `src-tauri/target/x86_64-unknown-linux-gnu/release/ai-assistant`.
 
 ## Optional MCP integrations
 

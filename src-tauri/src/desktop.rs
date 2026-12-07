@@ -8,7 +8,7 @@ use crate::ollama::OllamaClient;
 use crate::rag::RagPipeline;
 use crate::scheduler::Scheduler;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 use tauri::{App, Manager, State};
 
@@ -20,10 +20,12 @@ pub(super) struct AppState {
 
 pub(super) fn initialize(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     init_metrics();
-    let config_path = app.path().app_data_dir()?.join("config.json");
+    let app_data_dir = app.path().app_data_dir()?;
+    ensure_app_data_dir(&app_data_dir)?;
+    let config_path = app_data_dir.join("config.json");
     let config = load_config_from(&config_path)?;
 
-    let db_path = app.path().app_data_dir()?.join("ai-assistant.db");
+    let db_path = app_data_dir.join("ai-assistant.db");
     let database = Database::new(db_path.to_string_lossy().as_ref())
         .map_err(|error| format!("Could not initialize agent database: {error}"))?;
     let provider = Arc::new(OllamaClient::new(
@@ -40,7 +42,7 @@ pub(super) fn initialize(app: &mut App) -> Result<(), Box<dyn std::error::Error>
         pipeline,
         Vec::new(),
         config.agent_settings.max_steps,
-        MemoryManager::new(app.path().app_data_dir()?),
+        MemoryManager::new(app_data_dir),
         WorkspaceInstructions::load_from_files(Vec::new())
             .map_err(|error| format!("Could not load workspace instructions: {error}"))?,
         Scheduler::new(),
@@ -51,6 +53,10 @@ pub(super) fn initialize(app: &mut App) -> Result<(), Box<dyn std::error::Error>
         agent_loop: tokio::sync::Mutex::new(Some(agent_loop)),
     });
     Ok(())
+}
+
+fn ensure_app_data_dir(path: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(path)
 }
 
 #[tauri::command]
@@ -247,5 +253,20 @@ pub(super) async fn handle_approval(
         }
     } else {
         Err("AgentLoop not initialized".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ensure_app_data_dir;
+
+    #[test]
+    fn creates_missing_app_data_directory() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let app_data_dir = temp_dir.path().join("nested").join("app-data");
+
+        ensure_app_data_dir(&app_data_dir).unwrap();
+
+        assert!(app_data_dir.is_dir());
     }
 }

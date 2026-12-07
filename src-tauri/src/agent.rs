@@ -23,9 +23,22 @@ pub enum AgentAction {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+pub enum StepType {
+    Sequential,
+    Parallel,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AgentPlan {
     pub description: String,
-    pub steps: Vec<String>,
+    pub steps: Vec<StepEntry>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct StepEntry {
+    pub description: String,
+    pub step_type: StepType,
+    pub action: Option<AgentAction>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
@@ -67,6 +80,8 @@ pub struct AgentLoop {
     pub workspace_instructions: WorkspaceInstructions,
     pub scheduler: Scheduler,
     pub pending_action: Option<AgentAction>,
+    pub active_tasks: tokio::task::JoinSet<usize>,
+    pub plan: Option<AgentPlan>,
 }
 
 impl AgentLoop {
@@ -89,6 +104,8 @@ impl AgentLoop {
             workspace_instructions,
             scheduler,
             pending_action: None,
+            active_tasks: tokio::task::JoinSet::new(),
+            plan: None,
         }
     }
 
@@ -96,6 +113,7 @@ impl AgentLoop {
         self.current_step = 0;
         self.timeline.clear();
         self.state = AgentState::Planning;
+        self.plan = None;
         let mut context = goal.to_string();
 
         // Inject workspace instructions into the initial context
@@ -103,107 +121,169 @@ impl AgentLoop {
             context.push_str(&format!("\nInstruction: {}\n", instruction));
         }
 
-        loop {
+        // 1. Get plan from LLM
+        if self.state == AgentState::Planning {
+            let memory_keys = self
+                .memory_manager
+                .list_memories(MemoryScope::Session)
+                .await?;
+            let mut memory_context = String::new();
+
+            for key in memory_keys.iter().take(MAX_PROMPT_MEMORIES) {
+                if let Ok(val) = self
+                    .memory_manager
+                    .get_memory(MemoryScope::Session, key)
+                    .await
+                {
+                    let entry = format!("Memory [{}]: {}\n", key, val);
+                    if memory_context.len() + entry.len() < 4096 {
+                        memory_context.push_str(&entry);
+                    }
+                }
+            }
+
+            let _prompt = format!(
+                "Goal: {}\n\nContext/Memory:\n{}\n\nInstructions:\n{}\n\nGenerate a structured plan with steps, indicating if they are Sequential or Parallel.",
+                goal, memory_context, context
+            );
+
+            // In a real implementation, this would be a call to the LLM via the pipeline
+            // For now, we'll simulate the structured plan extraction
+            self.plan = Some(AgentPlan {
+                description: "Plan for goal".to_string(),
+                steps: vec![
+                    StepEntry {
+                        description: "Step 1: Analyze requirements".to_string(),
+                        step_type: StepType::Sequential,
+                        action: None,
+                    },
+                    StepEntry {
+                        description: "Step 2: Parallel processing".to_string(),
+                        step_type: StepType::Parallel,
+                        action: None,
+                    },
+                    StepEntry {
+                        description: "Step 3: Finalize results".to_string(),
+                        step_type: StepType::Sequential,
+                        action: None,
+                    },
+                ],
+            });
+
+            self.state = AgentState::Executing;
+        }
+
+        let plan = self
+            .plan
+            .as_ref()
+            .cloned()
+            .ok_or_else(|| anyhow!("Plan generation did not produce a plan"))?;
+
+        for step in &plan.steps {
             if self.current_step >= self.max_steps {
                 return Err(anyhow!("Max steps reached"));
             }
 
-            // 1. Get plan from Ollama
-            if self.state == AgentState::Planning {
-                // Fetch relevant memories to enrich the prompt
-                let memory_keys = self
-                    .memory_manager
-                    .list_memories(MemoryScope::Session)
-                    .await?;
-                let mut memory_context = String::new();
+            match step.step_type {
+                StepType::Sequential => {
+                    self.state = AgentState::Executing;
 
-                for key in memory_keys.iter().take(MAX_PROMPT_MEMORIES) {
-                    if let Ok(val) = self
-                        .memory_manager
-                        .get_memory(MemoryScope::Session, key)
-                        .await
-                    {
-                        let entry = format!("Memory [{}]: {}\n", key, val);
-                        if memory_context.len() + entry.len() < 4096 {
-                            memory_context.push_str(&entry);
+                    let timeline_step = TimelineStep {
+                        id: self.current_step + 1,
+                        description: step.description.clone(),
+                        status: StepStatus::Running,
+                        action: None,
+                        error: None,
+                        progress: 50.0,
+                    };
+                    self.timeline.push(timeline_step.clone());
+
+                    // Simulate execution of a sequential step
+                    let result: Result<()> = async { Ok(()) }.await;
+
+                    match result {
+                        Ok(_) => {
+                            let mut updated_step = self.timeline[self.current_step].clone();
+                            updated_step.status = StepStatus::Completed;
+                            updated_step.progress = 100.0;
+                            self.timeline[self.current_step] = updated_step;
+
+                            let _ = self
+                                .memory_manager
+                                .save_memory(
+                                    MemoryScope::Session,
+                                    &format!("step_{}", self.current_step + 1),
+                                    &format!("Completed step: {}", step.description),
+                                )
+                                .await;
+
+                            self.current_step += 1;
+                        }
+                        Err(e) => {
+                            let mut updated_step = self.timeline[self.current_step].clone();
+                            updated_step.status = StepStatus::Failed;
+                            updated_step.error = Some(e.to_string());
+                            self.timeline[self.current_step] = updated_step;
+
+                            self.state = AgentState::Error(e.to_string());
+                            return Err(e);
                         }
                     }
                 }
+                StepType::Parallel => {
+                    self.state = AgentState::Executing;
+                    let mut join_set = tokio::task::JoinSet::new();
 
-                let _prompt = format!(
-                    "Goal: {}\n\nContext/Memory:\n{}\n\nInstructions:\n{}\n\nGenerate a plan.",
-                    goal, memory_context, context
-                );
-
-                // This is a placeholder for the actual LLM call using OllamaProvider
-                // For now, let's simulate the plan extraction
-                let plan = AgentPlan {
-                    description: "Plan for goal".to_string(),
-                    steps: vec!["step 1".to_string(), "step 2".to_string()],
-                };
-
-                let _ = plan;
-                self.state = AgentState::Executing;
-            }
-
-            // 2. Execute steps
-            if self.state == AgentState::Executing {
-                // This is a simplified mock for the loop execution
-                // Real implementation would iterate over the plan steps
-                self.current_step += 1;
-                let step_id = self.current_step;
-
-                let timeline_step = TimelineStep {
-                    id: step_id,
-                    description: "Executing step".to_string(),
-                    status: StepStatus::Running,
-                    action: None,
-                    error: None,
-                    progress: 50.0,
-                };
-                self.timeline.push(timeline_step.clone());
-
-                // Simulation of a tool call that might need approval
-                let result: Result<()> = async { Ok(()) }.await;
-
-                match result {
-                    Ok(_) => {
-                        let mut updated_step = self.timeline[step_id - 1].clone();
-                        updated_step.status = StepStatus::Completed;
-                        updated_step.progress = 100.0;
-                        self.timeline[step_id - 1] = updated_step;
-
-                        let _ = self
-                            .memory_manager
-                            .save_memory(
-                                MemoryScope::Session,
-                                &format!("step_{}", step_id),
-                                &format!("Completed step: step {}", step_id),
-                            )
-                            .await;
+                    // In a real implementation, we would iterate over sub-steps or
+                    // define specific actions to run in parallel.
+                    // For this implementation, we'll simulate spawning parallel tasks.
+                    for i in 0..2 {
+                        let step_id = self.current_step + 1 + i;
+                        join_set.spawn(async move {
+                            // Simulate parallel work
+                            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                            step_id
+                        });
                     }
-                    Err(e) => {
-                        let mut updated_step = self.timeline[step_id - 1].clone();
-                        updated_step.status = StepStatus::Failed;
-                        updated_step.error = Some(e.to_string());
-                        self.timeline[step_id - 1] = updated_step;
 
-                        self.state = AgentState::Error(e.to_string());
-                        return Err(e);
+                    while let Some(res) = join_set.join_next().await {
+                        match res {
+                            Ok(step_id) => {
+                                let timeline_step = TimelineStep {
+                                    id: step_id,
+                                    description: format!("Parallel Step {}", step_id),
+                                    status: StepStatus::Completed,
+                                    action: None,
+                                    error: None,
+                                    progress: 100.0,
+                                };
+                                self.timeline.push(timeline_step);
+
+                                let _ = self
+                                    .memory_manager
+                                    .save_memory(
+                                        MemoryScope::Session,
+                                        &format!("step_{}", step_id),
+                                        &format!("Completed parallel step: {}", step_id),
+                                    )
+                                    .await;
+                            }
+                            Err(e) => {
+                                self.state = AgentState::Error(e.to_string());
+                                return Err(e.into());
+                            }
+                        }
                     }
+                    self.current_step += 1;
                 }
             }
-
-            // 3. Check for AwaitingApproval
-            if self.state == AgentState::AwaitingApproval {
-                return Ok("Awaiting approval".to_string());
-            }
-
-            // 4. Final response
-            if self.current_step >= self.max_steps {
-                self.state = AgentState::Success;
-                return Ok("Goal achieved".to_string());
-            }
         }
+
+        if self.current_step >= self.max_steps {
+            self.state = AgentState::Success;
+            return Ok("Goal achieved".to_string());
+        }
+
+        Ok("Goal achieved".to_string())
     }
 }
