@@ -1,5 +1,13 @@
 # AI-Assistant
 
+Welcome to **AI-Assistant**, your personal local workstation for high-performance knowledge work and software engineering.
+
+**Get started today by following the setup instructions below to unlock a private, agentic workflow that works for you.**
+
+Welcome to **AI-Assistant**, your personal local workstation for high-performance knowledge work and software engineering.
+
+**Get started today by following the setup instructions below to unlock a private, agentic workflow that works for you.**
+
 A local desktop application designed for both professional knowledge work ("Cowork") and software engineering ("Code"). It leverages Generation-Augmented Retrieval (RAG) and an autonomous agentic cycle to execute multi-step tasks.
 
 ## Features
