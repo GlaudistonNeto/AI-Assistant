@@ -1,23 +1,52 @@
+use crate::agent::{AgentLoop, AgentState, TimelineStep};
 use crate::config::{add_index_folder as add_folder, load_config_from, save_config_to};
 use crate::metrics::{init_metrics, METRICS};
 use crate::models::{AppConfig, SearchResult};
+use crate::ollama::OllamaClient;
+use crate::rag::RagPipeline;
+use crate::scheduler::Scheduler;
 use crate::search::search_by_name;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, RwLock};
 use tauri::{App, Manager, State};
 
 pub(super) struct AppState {
-    config_path: PathBuf,
-    config: Mutex<AppConfig>,
+    pub config_path: PathBuf,
+    pub config: RwLock<AppConfig>,
+    pub agent_loop: tokio::sync::Mutex<Option<AgentLoop>>,
 }
 
 pub(super) fn initialize(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     init_metrics();
     let config_path = app.path().app_data_dir()?.join("config.json");
     let config = load_config_from(&config_path)?;
+
+    let db_path = app.path().app_data_dir()?.join("ai-assistant.db");
+    let database = Database::new(db_path.to_string_lossy().as_ref())
+        .map_err(|error| format!("Could not initialize agent database: {error}"))?;
+    let provider = Arc::new(OllamaClient::new(
+        &config.ollama_url,
+        &config.embedding_model,
+    ));
+    let pipeline = Arc::new(RagPipeline::new(
+        config.ollama_url.clone(),
+        config.embedding_model.clone(),
+        provider,
+        database,
+    ));
+    let agent_loop = AgentLoop::new(
+        pipeline,
+        Vec::new(),
+        config.agent_settings.max_steps,
+        MemoryManager::new(app.path().app_data_dir()?),
+        WorkspaceInstructions::load_from_files(Vec::new())
+            .map_err(|error| format!("Could not load workspace instructions: {error}"))?,
+        Scheduler::new(),
+    );
     app.manage(AppState {
         config_path,
-        config: Mutex::new(config),
+        config: RwLock::new(config),
+        agent_loop: tokio::sync::Mutex::new(Some(agent_loop)),
     });
     Ok(())
 }
@@ -26,7 +55,7 @@ pub(super) fn initialize(app: &mut App) -> Result<(), Box<dyn std::error::Error>
 pub(super) fn get_index_folders(state: State<'_, AppState>) -> Result<Vec<String>, String> {
     let config = state
         .config
-        .lock()
+        .read()
         .map_err(|error| format!("Could not read app configuration: {error}"))?;
 
     Ok(config
@@ -50,7 +79,7 @@ pub(super) fn add_index_folder(
 
     let mut config = state
         .config
-        .lock()
+        .write()
         .map_err(|error| format!("Could not update app configuration: {error}"))?;
     let mut updated_config = config.clone();
     add_folder(&mut updated_config, folder);
@@ -72,7 +101,7 @@ pub(super) fn remove_index_folder(
 ) -> Result<Vec<String>, String> {
     let mut config = state
         .config
-        .lock()
+        .write()
         .map_err(|error| format!("Could not update app configuration: {error}"))?;
     let mut updated_config = config.clone();
     updated_config
@@ -100,7 +129,7 @@ pub(super) async fn search_files(
     }
     let folders = state
         .config
-        .lock()
+        .read()
         .map_err(|error| format!("Could not read app configuration: {error}"))?
         .index_folders
         .clone();
@@ -134,8 +163,10 @@ pub(super) fn write_file(
     content: Vec<u8>,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-    let file_manager = crate::mcp::file_tools::FileToolManager::new(&state.config.lock().map_err(|e| e.to_string())?);
-    
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(
+        &*state.config.read().map_err(|e| e.to_string())?,
+    );
+
     match file_manager.write_file(&PathBuf::from(path), &content) {
         Ok(_) => Ok("File written successfully".to_string()),
         Err(e) => Err(e.to_string()),

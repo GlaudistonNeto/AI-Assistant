@@ -1,5 +1,5 @@
-use crate::mcp::{McpClient, McpTool};
-use crate::ollama::OllamaProvider;
+use crate::mcp::McpClient;
+use crate::memory::{MemoryManager, MemoryScope, WorkspaceInstructions};
 use crate::rag::RagPipeline;
 use crate::memory::{MemoryManager, MemoryScope, WorkspaceInstructions};
 use crate::scheduler::Scheduler;
@@ -7,6 +7,8 @@ use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::path::PathBuf;
+
+const MAX_PROMPT_MEMORIES: usize = 15;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub enum AgentAction {

@@ -1,8 +1,8 @@
+use crate::mcp::types::{McpClient, McpTool};
+use anyhow::Result;
+use chrono::{DateTime, Utc};
 use std::collections::HashMap;
 use std::sync::Arc;
-use chrono::{DateTime, Utc};
-use anyhow::Result;
-use crate::mcp::types::{McpClient, McpTool};
 
 /// Registry for discovered MCP servers and their tools
 ///
@@ -128,7 +128,10 @@ impl DiscoveryRegistry {
         stats.insert("total_servers".to_string(), self.servers.len());
 
         // Calculate cache hit rate (simplified - would need request tracking for accurate stats)
-        stats.insert("cache_size".to_string(), self.cache_store.read().await.len());
+        stats.insert(
+            "cache_size".to_string(),
+            self.cache_store.read().await.len(),
+        );
 
         stats
     }

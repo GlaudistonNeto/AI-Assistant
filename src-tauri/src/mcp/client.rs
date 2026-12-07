@@ -89,7 +89,9 @@ impl McpClient {
                     if attempts > config.max_restart_attempts {
                         bail!(
                             "Failed to start MCP server {} after {} attempts: {}",
-                            self.server_id, attempts, e
+                            self.server_id,
+                            attempts,
+                            e
                         );
                     }
                     let delay = std::cmp::min(
@@ -98,7 +100,10 @@ impl McpClient {
                     );
                     println!(
                         "[MCP {}] Start failed (attempt {}/{}). Retrying in {}ms",
-                        self.server_id, attempts, config.max_restart_attempts, delay.as_millis()
+                        self.server_id,
+                        attempts,
+                        config.max_restart_attempts,
+                        delay.as_millis()
                     );
                     tokio::time::sleep(delay).await;
                 }
@@ -113,7 +118,10 @@ impl McpClient {
     async fn spawn_process(&mut self) -> Result<()> {
         let (command, args) = match &self.config.transport {
             Some(McpTransport::Stdio { command, args, .. }) => (command.clone(), args.clone()),
-            _ => bail!("MCP server {} not configured for stdio transport", self.server_id),
+            _ => bail!(
+                "MCP server {} not configured for stdio transport",
+                self.server_id
+            ),
         };
 
         // On Windows, npx is a .cmd shim.
@@ -141,8 +149,13 @@ impl McpClient {
     }
 
     async fn write_line(&mut self, msg: &Value) -> Result<()> {
-        let stdin = self.stdin.as_mut().ok_or_else(|| anyhow!("MCP server stdin is not available"))?;
-        stdin.write_all(serde_json::to_string(msg)?.as_bytes()).await?;
+        let stdin = self
+            .stdin
+            .as_mut()
+            .ok_or_else(|| anyhow!("MCP server stdin is not available"))?;
+        stdin
+            .write_all(serde_json::to_string(msg)?.as_bytes())
+            .await?;
         stdin.write_all(b"\n").await?;
         stdin.flush().await?;
         Ok(())
@@ -169,11 +182,17 @@ impl McpClient {
         .await?;
 
         let timeout = Self::lifecycle_config().rpc_timeout;
-        let reader = self.stdout.as_mut().ok_or_else(|| anyhow!("MCP server stdout is not available"))?;
+        let reader = self
+            .stdout
+            .as_mut()
+            .ok_or_else(|| anyhow!("MCP server stdout is not available"))?;
 
         match tokio::time::timeout(timeout, read_matching(reader, id)).await {
             Ok(result) => result.with_context(|| format!("MCP request '{method}' failed")),
-            Err(_) => bail!("MCP request '{method}' timed out after {}ms", timeout.as_millis()),
+            Err(_) => bail!(
+                "MCP request '{method}' timed out after {}ms",
+                timeout.as_millis()
+            ),
         }
     }
 
@@ -194,7 +213,11 @@ impl McpClient {
     pub async fn discover_tools(&mut self) -> Result<()> {
         let list = self.send_tools_list().await?;
         self.tools = list.into_iter().map(|t| (t.name.clone(), t)).collect();
-        println!("[MCP {}] {} tools discovered", self.server_id, self.tools.len());
+        println!(
+            "[MCP {}] {} tools discovered",
+            self.server_id,
+            self.tools.len()
+        );
         Ok(())
     }
 
@@ -219,7 +242,11 @@ impl McpClient {
     /// Adjust the return type if other modules expect something else.
     #[allow(dead_code)]
     pub async fn call_tool(&mut self, name: &str, arguments: Value) -> Result<Value> {
-        self.request("tools/call", json!({ "name": name, "arguments": arguments })).await
+        self.request(
+            "tools/call",
+            json!({ "name": name, "arguments": arguments }),
+        )
+        .await
     }
 
     #[allow(dead_code)]

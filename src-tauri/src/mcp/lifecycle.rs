@@ -179,18 +179,21 @@ impl McpLifecycleManager {
         server_id: &str,
         error: &str,
     ) -> Result<(), String> {
-        println!("[MCP Lifecycle] Health check failed for {}: {}", server_id, error);
+        println!(
+            "[MCP Lifecycle] Health check failed for {}: {}",
+            server_id, error
+        );
 
         self.history.on_failure(error);
 
-        if !self.history.should_stop_restarting(self.config.max_restart_attempts) {
+        if !self
+            .history
+            .should_stop_restarting(self.config.max_restart_attempts)
+        {
             let delay = self.config.restart_delay(self.history.attempts + 1);
 
             // In real implementation, would sleep for the calculated delay before restarting
-            println!(
-                "[MCP Lifecycle] Will restart {} in {:?}",
-                server_id, delay
-            );
+            println!("[MCP Lifecycle] Will restart {} in {:?}", server_id, delay);
 
             return Ok(());
         }
@@ -250,5 +253,4 @@ pub trait McpLifecycle: Send + Sync {
 
     /// Gracefully shutdown the server
     fn shutdown(&mut self) -> impl std::future::Future<Output = Result<(), String>> + Send;
-
 }

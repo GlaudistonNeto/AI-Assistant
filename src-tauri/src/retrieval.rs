@@ -7,7 +7,7 @@ pub fn cosine_similarity(vec_a: &[f32], vec_b: &[f32]) -> f32 {
     let dot_product: f32 = vec_a.iter().zip(vec_b.iter()).map(|(a, b)| a * b).sum();
     let norm_a: f32 = vec_a.iter().map(|a| a * a).sum::<f32>().sqrt();
     let norm_b: f32 = vec_b.iter().map(|b| b * b).sum::<f32>().sqrt();
-    
+
     if norm_a == 0.0 || norm_b == 0.0 {
         0.0
     } else {
@@ -17,12 +17,15 @@ pub fn cosine_similarity(vec_a: &[f32], vec_b: &[f32]) -> f32 {
 
 use crate::db::Database;
 
-pub fn retrieve(db: &Database, query_embedding: &[f32], top_k: usize) -> anyhow::Result<Vec<RetrievalResult>> {
+pub fn retrieve(
+    db: &Database,
+    query_embedding: &[f32],
+    top_k: usize,
+) -> anyhow::Result<Vec<RetrievalResult>> {
     Ok(db.search_fragments(query_embedding, top_k)?)
 }
 
 #[cfg(test)]
-
 mod tests {
     use super::*;
 
@@ -45,6 +48,4 @@ mod tests {
         let results = retrieve(&db, &query, 1).unwrap();
         assert!(results.is_empty() || results.len() == 1);
     }
-
 }
-

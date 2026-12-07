@@ -1,6 +1,6 @@
 use anyhow::{anyhow, Result};
-use ollama_rs::Ollama;
 use async_trait::async_trait;
+use ollama_rs::Ollama;
 
 fn client_for_url(url: &str) -> Result<Ollama> {
     let parsed = url::Url::parse(url)?;
@@ -38,7 +38,10 @@ impl OllamaProvider for OllamaClient {
         let Ok(client) = client_for_url(url) else {
             return false;
         };
-        let request = ollama_rs::generation::completion::request::GenerationRequest::new(self.model.clone(), "hello".to_string());
+        let request = ollama_rs::generation::completion::request::GenerationRequest::new(
+            self.model.clone(),
+            "hello".to_string(),
+        );
         match client.generate(request).await {
             Ok(_) => true,
             Err(_) => false,
@@ -46,15 +49,24 @@ impl OllamaProvider for OllamaClient {
     }
 
     async fn generate_embeddings(&self, model: &str, text: &str) -> Result<Vec<f32>> {
-        log::info!("Generating embeddings for model: {} with text: {}", model, text);
+        log::info!(
+            "Generating embeddings for model: {} with text: {}",
+            model,
+            text
+        );
         let client = client_for_url(&self.url)?;
-        let res = client.generate_embeddings(model.to_string(), text.to_string(), None).await?;
+        let res = client
+            .generate_embeddings(model.to_string(), text.to_string(), None)
+            .await?;
         Ok(res.embeddings.into_iter().map(|x| x as f32).collect())
     }
 
     async fn generate_completion(&self, model: &str, prompt: &str) -> Result<String> {
         let client = client_for_url(&self.url)?;
-        let request = ollama_rs::generation::completion::request::GenerationRequest::new(model.to_string(), prompt.to_string());
+        let request = ollama_rs::generation::completion::request::GenerationRequest::new(
+            model.to_string(),
+            prompt.to_string(),
+        );
         let res = client.generate(request).await?;
         Ok(res.response)
     }

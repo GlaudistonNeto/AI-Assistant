@@ -1,6 +1,5 @@
-use anyhow::Result;
+use crate::errors::McpError;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::time::Duration;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -30,7 +29,7 @@ impl OllamaClient {
         Self { config }
     }
 
-    pub async fn generate_prompt(&self, prompt: &str) -> Result<String> {
+    pub async fn generate_prompt(&self, _prompt: &str) -> Result<String, McpError> {
         // Implementation for calling Ollama API
         // For now, returning a mock response
         Ok(r#"{
@@ -41,6 +40,7 @@ impl OllamaClient {
                     "tool_args": { "path": "." }
                 }
             ]
-        }"#.to_string())
+        }"#
+        .to_string())
     }
 }
