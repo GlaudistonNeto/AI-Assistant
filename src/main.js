@@ -12,8 +12,6 @@ const results = document.querySelector("#results");
 const agentState = document.querySelector("#agent-state");
 const agentTimeline = document.querySelector("#agent-timeline");
 const approvalContainer = document.querySelector("#approval-container");
-const goalForm = document.querySelector("#goal-form");
-const goalInput = document.querySelector("#goal-input");
 
 function showError(error) {
   status.textContent = error instanceof Error ? error.message : String(error);
@@ -69,13 +67,7 @@ function renderResults(items) {
 }
 
 function updateAgentUI(state, timeline) {
-  const stateName = typeof state === "string"
-    ? state
-    : state?.Error
-      ? `Error: ${state.Error}`
-      : "Idle";
-  agentState.textContent = stateName;
-  agentState.className = `agent-state-badge ${stateName.toLowerCase().split(":")[0]}`;
+  agentState.textContent = state;
 
   if (timeline.length === 0) {
     agentTimeline.innerHTML = '<p class="empty-note">No active agent session.</p>';
@@ -87,36 +79,14 @@ function updateAgentUI(state, timeline) {
     const item = document.createElement("div");
     item.className = `timeline-item timeline-item-${step.status.toLowerCase()}`;
 
-    const number = document.createElement("span");
-    number.className = "timeline-step-number";
-    number.textContent = `${index + 1}.`;
-
     const content = document.createElement("div");
-    content.className = "timeline-step-content";
+    content.innerHTML = `
+      <span class="timeline-step-number">${index + 1}.</span>
+      <span class="timeline-step-description">${step.description}</span>
+      <span class="timeline-step-status">${step.status}</span>
+    `;
 
-    const description = document.createElement("span");
-    description.className = "timeline-step-description";
-    description.textContent = step.description;
-
-    const stepStatus = document.createElement("span");
-    stepStatus.className = "timeline-step-status";
-    stepStatus.textContent = step.status;
-    content.append(description, stepStatus);
-
-    const progressContainer = document.createElement("div");
-    progressContainer.className = "timeline-progress-container";
-    const progressBar = document.createElement("div");
-    progressBar.className = "timeline-progress-bar";
-    progressBar.style.width = `${Math.max(0, Math.min(100, step.progress))}%`;
-    progressContainer.append(progressBar);
-
-    item.append(number, content, progressContainer);
-    if (step.action) {
-      const actionDetails = document.createElement("div");
-      actionDetails.className = "timeline-action-details";
-      actionDetails.textContent = `Action: ${JSON.stringify(step.action)}`;
-      item.append(actionDetails);
-    }
+    item.appendChild(content);
     agentTimeline.appendChild(item);
   });
 }
@@ -145,8 +115,8 @@ function renderApprovals(requests) {
 
     card.querySelector(".btn-approve").addEventListener("click", async () => {
       try {
-        await invoke("handle_approval", { approved: true });
-        renderApprovals([]);
+        await invoke("approve_permission", { tool_id: req.tool_id });
+        renderApprovals(requests);
       } catch (error) {
         showError(error);
       }
@@ -154,8 +124,8 @@ function renderApprovals(requests) {
 
     card.querySelector(".btn-deny").addEventListener("click", async () => {
       try {
-        await invoke("handle_approval", { approved: false });
-        renderApprovals([]);
+        await invoke("deny_permission", { tool_id: req.tool_id });
+        renderApprovals(requests);
       } catch (error) {
         showError(error);
       }
@@ -167,30 +137,12 @@ function renderApprovals(requests) {
 // This would be called by a listener or periodically
 async function pollApprovals() {
   try {
-    const timeline = await invoke("get_timeline");
-    updateAgentUI("Executing", timeline);
+    const requests = await invoke("get_pending_approvals");
+    renderApprovals(requests);
   } catch (error) {
-    console.debug("Agent timeline unavailable:", error);
+    console.error("Failed to fetch approvals:", error);
   }
 }
-
-goalForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const goal = goalInput.value.trim();
-  if (!goal) {
-    goalInput.focus();
-    return;
-  }
-
-  try {
-    agentState.textContent = "Planning";
-    const result = await invoke("start_goal", { goal });
-    status.textContent = result;
-    await pollApprovals();
-  } catch (error) {
-    showError(error);
-  }
-});
 
 addFolderButton.addEventListener("click", async () => {
   status.textContent = "";

@@ -1,8 +1,6 @@
 use crate::agent::{AgentLoop, AgentState, TimelineStep};
 use crate::config::{add_index_folder as add_folder, load_config_from, save_config_to};
-use crate::db::Database;
-use crate::memory::{MemoryManager, WorkspaceInstructions};
-use crate::metrics::init_metrics;
+use crate::metrics::{init_metrics, METRICS};
 use crate::models::{AppConfig, SearchResult};
 use crate::ollama::OllamaClient;
 use crate::rag::RagPipeline;
@@ -165,15 +163,10 @@ pub(super) fn write_file(
     content: Vec<u8>,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-<<<<<<< HEAD
-    let file_manager = crate::mcp::file_tools::FileToolManager::new(&state.config.lock().map_err(|e| e.to_string())?);
-    
-=======
     let file_manager = crate::mcp::file_tools::FileToolManager::new(
         &*state.config.read().map_err(|e| e.to_string())?,
     );
 
->>>>>>> bf5fb52 (way more functional app)
     match file_manager.write_file(&PathBuf::from(path), &content) {
         Ok(_) => Ok("File written successfully".to_string()),
         Err(e) => Err(e.to_string()),
@@ -213,7 +206,7 @@ pub(super) fn undo_last_operation(
 #[tauri::command]
 pub(super) fn read_file(path: String, state: State<'_, AppState>) -> Result<String, String> {
     let file_manager = crate::mcp::file_tools::FileToolManager::new(
-        &*state.config.read().map_err(|e| e.to_string())?,
+        &*state.config.lock().map_err(|e| e.to_string())?,
     );
 
     match file_manager.read_file(&PathBuf::from(path)) {
@@ -225,7 +218,7 @@ pub(super) fn read_file(path: String, state: State<'_, AppState>) -> Result<Stri
 #[tauri::command]
 pub(super) fn undo_last_operation(state: State<'_, AppState>) -> Result<String, String> {
     let file_manager = crate::mcp::file_tools::FileToolManager::new(
-        &*state.config.read().map_err(|e| e.to_string())?,
+        &*state.config.lock().map_err(|e| e.to_string())?,
     );
 
     match file_manager.undo() {
@@ -235,50 +228,9 @@ pub(super) fn undo_last_operation(state: State<'_, AppState>) -> Result<String, 
 }
 
 #[tauri::command]
-pub(super) async fn start_goal(goal: String, state: State<'_, AppState>) -> Result<String, String> {
-    let goal = goal.trim();
-    if goal.is_empty() {
-        return Err("A goal is required.".to_string());
-    }
-
-    let mut agent_loop_opt = state.agent_loop.lock().await;
-    if let Some(ref mut agent_loop) = *agent_loop_opt {
-        agent_loop
-            .run_goal(goal)
-            .await
-            .map_err(|error| error.to_string())
-    } else {
-        Err("AgentLoop not initialized".to_string())
-    }
-}
-
-#[tauri::command]
-pub(super) async fn get_timeline(state: State<'_, AppState>) -> Result<Vec<TimelineStep>, String> {
-    let agent_loop_opt = state.agent_loop.lock().await;
-    if let Some(ref agent_loop) = *agent_loop_opt {
-        Ok(agent_loop.timeline.clone())
-    } else {
-        Err("AgentLoop not initialized".to_string())
-    }
-}
-
-#[tauri::command]
-pub(super) async fn handle_approval(
-    approved: bool,
-    state: State<'_, AppState>,
-) -> Result<String, String> {
-    let mut agent_loop_opt = state.agent_loop.lock().await;
-    if let Some(ref mut agent_loop) = *agent_loop_opt {
-        if approved {
-            agent_loop.state = AgentState::Executing;
-            Ok("Approved and continuing".to_string())
-        } else {
-            agent_loop.state = AgentState::Error("Action rejected by user".to_string());
-            Ok("Rejected".to_string())
-        }
-    } else {
-        Err("AgentLoop not initialized".to_string())
-    }
+pub(super) fn save_metrics_app(state: State<'_, AppState>) -> Result<(), String> {
+    let path = state.config_path.parent().unwrap().join("metrics.json");
+    crate::metrics::save_metrics(path.to_str().unwrap()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

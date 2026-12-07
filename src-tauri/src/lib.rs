@@ -5,7 +5,6 @@ pub mod errors;
 pub mod extractor;
 pub mod fragmentation;
 pub mod indexer;
-pub mod memory;
 pub mod metrics;
 pub mod models;
 pub mod ollama;
@@ -15,10 +14,11 @@ pub mod retrieval;
 pub mod scanner;
 pub mod scheduler;
 pub mod search;
-pub mod state;
+pub mod scheduler;
 
 // MCP modules for server management and tool discovery
 pub mod mcp;
+
 
 #[cfg(feature = "desktop")]
 mod desktop;
@@ -42,3 +42,4 @@ pub fn run() -> tauri::Result<()> {
         ])
         .run(tauri::generate_context!())
 }
+
