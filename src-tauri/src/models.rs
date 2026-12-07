@@ -123,6 +123,7 @@ pub struct FileMetadata {
 pub struct SearchResult {
     pub name: String,
     pub path: String,
+    pub folder: String,
     pub snippet: Option<String>,
     pub source: String,
     pub metadata: Option<FileMetadata>,
