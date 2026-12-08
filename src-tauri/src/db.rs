@@ -98,7 +98,11 @@ impl Database {
         let conn = self
             .pool
             .get()
-            .map_err(|e| DbError::ConnectionError(e.to_string()))?;
+            .map_err(|e| {
+                DbError::ConnectionError(format!("Failed to get connection from pool: {e}"))
+            })?;
+        
+        println!("Creating database tables...");
         conn.execute(
             "CREATE TABLE IF NOT EXISTS file_metadata (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -114,7 +118,9 @@ impl Database {
                 is_supported INTEGER NOT NULL
             )",
             [],
-        )?;
+        ).map_err(|e| {
+            DbError::QueryError(format!("Failed to create file_metadata table: {e}"))
+        })?;
         conn.execute(
             "CREATE TABLE IF NOT EXISTS fragments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -127,7 +133,9 @@ impl Database {
                 FOREIGN KEY(file_id) REFERENCES file_metadata(id)
             )",
             [],
-        )?;
+        ).map_err(|e| {
+            DbError::QueryError(format!("Failed to create fragments table: {e}"))
+        })?;
         Ok(())
     }
 
@@ -137,23 +145,40 @@ impl Database {
         let conn = self
             .pool
             .get()
-            .map_err(|e| DbError::ConnectionError(e.to_string()))?;
+            .map_err(|e| {
+                DbError::ConnectionError(format!(
+                    "Failed to get connection from pool during index rebuild: {e}"
+                ))
+            })?;
+        
+        println!("Rebuilding HNSW index...");
         let mut stmt = conn
             .prepare("SELECT id, vector FROM fragments ")
-            .map_err(|e| DbError::QueryError(e.to_string()))?;
+            .map_err(|e| {
+                DbError::QueryError(format!(
+                    "Failed to prepare statement for index rebuild: {e}"
+                ))
+            })?;
         let rows = stmt
             .query_map([], |row| {
                 let id: i64 = row.get(0)?;
                 let bytes: Vec<u8> = row.get(1)?;
                 Ok((id, decode_vector(&bytes)?))
             })
-            .map_err(|e| DbError::QueryError(e.to_string()))?;
+            .map_err(|e| {
+                DbError::QueryError(format!("Failed to map rows for index rebuild: {e}"))
+            })?;
 
-        let index = self.index.lock().unwrap();
+        let index = self.index.lock().map_err(|_| DbError::LockError("Failed to acquire index lock".to_string()))?;
+        
         for row in rows {
-            let (id, vector) = row.map_err(|e| DbError::QueryError(e.to_string()))?;
+            let (id, vector) = row.map_err(|e| {
+                DbError::QueryError(format!("Error processing row during index rebuild: {e}"))
+            })?;
             index.insert((&vector, id as usize));
         }
+        
+        println!("Index rebuild complete.");
         Ok(())
     }
 
@@ -228,7 +253,7 @@ impl Database {
         top_k: usize,
     ) -> Result<Vec<Fragment>> {
         let neighbours = {
-            let index = self.index.lock().unwrap();
+            let index = self.index.lock().map_err(|e| DbError::LockError(e.to_string()))?;
             index.search(query_vector, top_k, HNSW_EF_SEARCH.max(top_k))
         };
 

@@ -12,7 +12,7 @@ pub fn save_config(config: &AppConfig) -> anyhow::Result<()> {
 
 pub fn load_config_from(path: &Path) -> anyhow::Result<AppConfig> {
     match fs::read_to_string(path) {
-        Ok(content) => Ok(serde_json::from_str(&content)?),
+        Ok(content) => Ok(serde_json::from_str(&content).unwrap_or_default()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(AppConfig::default()),
         Err(error) => Err(error.into()),
     }
@@ -76,12 +76,12 @@ mod tests {
 
     #[test]
     fn test_config_persists_to_custom_path() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("Failed to create temp dir");
         let path = dir.path().join("settings").join("config.json");
         let config = AppConfig::default();
 
-        save_config_to(&path, &config).unwrap();
-        let loaded = load_config_from(&path).unwrap();
+        save_config_to(&path, &config).expect("Failed to save config");
+        let loaded = load_config_from(&path).expect("Failed to load config");
 
         assert_eq!(loaded.index_folders, config.index_folders);
         assert_eq!(loaded.max_file_size_mb, config.max_file_size_mb);

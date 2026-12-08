@@ -15,8 +15,9 @@ path = "src/main.rs"
 required-features = ["desktop"]
 
 [features]
-default = []
+default = ["desktop"]
 desktop = ["dep:tauri", "dep:tauri-plugin-dialog"]
+custom-protocol = ["tauri/custom-protocol"]
 
 [dependencies]
 anyhow = "1"
