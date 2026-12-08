@@ -8,6 +8,7 @@ pub struct TextContent {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
 pub struct AppConfig {
     pub index_folders: Vec<PathBuf>,
     pub max_file_size_mb: u64,

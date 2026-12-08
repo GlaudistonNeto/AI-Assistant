@@ -11,10 +11,10 @@ pub enum DbError {
     #[error("Data corruption detected: {0}")]
     DataCorruption(String),
 
-    #[error("Row not found: {0}")]
-    NotFound(String),
+    #[error("Database lock error: {0}")]
+    LockError(String),
 
-    #[error("Unknown database error: {0}")]
+    #[error("Row not found: {0}")]
     Unknown(String),
 }
 
