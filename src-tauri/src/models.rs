@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use crate::mcp::types::McpTransport;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct TextContent {
@@ -35,7 +36,8 @@ pub struct McpServerConfig {
     #[serde(default)]
     pub url: String,
     #[serde(default)]
-    pub transport: Option<String>,
+    pub transport: Option<McpTransport
+    pub transport: Option<McpTransport>,
     #[serde(default)]
     pub command: Option<String>,
     #[serde(default)]
@@ -44,6 +46,20 @@ pub struct McpServerConfig {
     pub env: std::collections::HashMap<String, String>,
     #[serde(default)]
     pub allowed_domains: Vec<String>,
+}
+
+impl Default for McpServerConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            url: "".to_string(),
+            transport: None,
+            command: None,
+            args: Vec::new(),
+            env: std::collections::HashMap::new(),
+            allowed_domains: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

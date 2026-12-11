@@ -5,11 +5,13 @@ pub mod integrations;
 pub mod lifecycle;
 pub mod ollama;
 pub mod permissions;
+pub mod computer_control;
 pub mod types;
         main
 
 pub use lifecycle::{LifecycleConfig, McpLifecycle, McpLifecycleManager, RestartHistory};
-pub use types::*;
+pub use types::{McpTool, ComputerAction};
 // Discovery registry is now part of the public API
 pub use discovery::{CacheEntry, DiscoveredServer, DiscoveryRegistry};
 pub use permissions::*;
+pub use computer_control::*;

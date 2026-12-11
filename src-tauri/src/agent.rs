@@ -1,12 +1,13 @@
-use crate::mcp::McpClient;
+use crate::mcp::types::{ComputerAction};
+use crate::models::McpServerConfig;
+use crate::mcp::types::McpClient;
+use crate::ollama::OllamaProvider;
 use crate::memory::{MemoryManager, MemoryScope, WorkspaceInstructions};
 use crate::rag::RagPipeline;
-use crate::memory::{MemoryManager, MemoryScope, WorkspaceInstructions};
 use crate::scheduler::Scheduler;
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use std::path::PathBuf;
 
 const MAX_PROMPT_MEMORIES: usize = 15;
 
@@ -24,6 +25,15 @@ pub enum AgentAction {
     WaitForUser {
         message: String,
     },
+    ComputerControlAction {
+        action: ComputerAction,
+    },
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub enum StepType {
+    Sequential,
+    Parallel,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -91,7 +101,7 @@ pub struct TimelineStep {
     pub progress: f32,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 pub enum AgentState {
     Idle,
     Planning,
@@ -111,6 +121,9 @@ pub struct AgentLoop {
     pub memory_manager: MemoryManager,
     pub workspace_instructions: WorkspaceInstructions,
     pub scheduler: Scheduler,
+    pub computer_control: Arc<crate::mcp::computer_control::ComputerControl>,
+    pub current_goal: String,
+    pub ollama_client: crate::ollama::OllamaClient,
 }
 
 impl AgentLoop {
@@ -121,6 +134,9 @@ impl AgentLoop {
         memory_manager: MemoryManager,
         workspace_instructions: WorkspaceInstructions,
         scheduler: Scheduler,
+        computer_control: Arc<crate::mcp::computer_control::ComputerControl>,
+        current_goal: String,
+        ollama_client: crate::ollama::OllamaClient,
     ) -> Self {
         Self {
             pipeline,
@@ -132,8 +148,12 @@ impl AgentLoop {
             memory_manager,
             workspace_instructions,
             scheduler,
+            computer_control,
+            ollama_client,
+            current_goal,
         }
     }
+
 
     pub async fn run_goal(&mut self, goal: &str) -> Result<String> {
         self.current_step = 0;
@@ -166,12 +186,23 @@ impl AgentLoop {
                 goal, memory_context, context
             );
 
-            // This is a placeholder for the actual LLM call using OllamaProvider
-            // For now, let's simulate the plan extraction
-            let plan = AgentPlan {
-                description: "Plan for goal".to_string(),
-                steps: vec!["step 1".to_string(), "step 2".to_string()],
-            };
+            // Call Ollama to generate a plan
+            let response = self.ollama_client.generate_completion(
+                &self.ollama_client.model,
+                &prompt
+            ).await?;
+
+            
+            let plan: AgentPlan = serde_json::from_str(&response)
+                .unwrap_or_else(|_| AgentPlan {
+                    description: "Fallback plan".to_string(),
+                    steps: vec![StepEntry {
+                        description: "step 1".to_string(),
+                        step_type: StepType::Sequential,
+                        action: None,
+                    }],
+                });
+
 
             // 2. Execute steps
             self.state = AgentState::Executing;
@@ -181,7 +212,7 @@ impl AgentLoop {
                 let step_id = self.current_step;
                 let mut timeline_step = TimelineStep {
                     id: step_id,
-                    description: step_desc.clone(),
+                    description: step_desc.description.clone(),
                     status: StepStatus::Running,
                     action: None,
                     error: None,
@@ -208,7 +239,7 @@ impl AgentLoop {
                         let _ = self.memory_manager.save_memory(
                             MemoryScope::Session, 
                             &format!("step_{}", step_id), 
-                            &format!("Completed step: {}", step_desc)
+                            &format!("Completed step: {}", step_desc.description)
                         ).await;
                     }
                     Err(e) => {
