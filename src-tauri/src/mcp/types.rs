@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use crate::models::McpServerConfig;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum McpTransport {
@@ -91,14 +92,15 @@ impl<'de> Deserialize<'de> for McpTransport {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
-pub struct McpServerConfig {
-    pub enabled: bool,
-    #[serde(default)]
-    pub transport: Option<McpTransport>,
-    pub command: Option<String>,
-    pub args: Option<Vec<String>>,
-    pub env: Option<HashMap<String, String>>,
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum ComputerAction {
+    MouseMove { x: i32, y: i32 },
+    MouseClick { x: i32, y: i32, button: String },
+    KeyPress { key: String },
+    GetScreenshot,
+    FocusWindow { window_title: String },
+    GetActiveWindow,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

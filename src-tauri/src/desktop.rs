@@ -1,5 +1,9 @@
+use std::fs;
+use std::path::Path;
 use crate::agent::{AgentLoop, AgentState, TimelineStep};
 use crate::config::{add_index_folder as add_folder, load_config_from, save_config_to};
+use crate::db::Database;
+use crate::memory::{MemoryManager, WorkspaceInstructions};
 use crate::metrics::{init_metrics, METRICS};
 use crate::models::{AppConfig, SearchResult};
 use crate::ollama::OllamaClient;
@@ -14,10 +18,11 @@ pub(super) struct AppState {
     pub config_path: PathBuf,
     pub config: RwLock<AppConfig>,
     pub agent_loop: tokio::sync::Mutex<Option<AgentLoop>>,
+    pub computer_control: Arc<crate::mcp::computer_control::ComputerControl>,
 }
 
-pub(super) fn initialize(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
-    init_metrics();
+pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let app_handle = app.handle().clone();
     let config_path = app.path().app_data_dir()?.join("config.json");
     let config = load_config_from(&config_path)?;
 
@@ -28,6 +33,7 @@ pub(super) fn initialize(app: &mut App) -> Result<(), Box<dyn std::error::Error>
         &config.ollama_url,
         &config.embedding_model,
     ));
+    let computer_control = Arc::new(crate::mcp::computer_control::ComputerControl::new(app_handle));
     let pipeline = Arc::new(RagPipeline::new(
         config.ollama_url.clone(),
         config.embedding_model.clone(),
@@ -42,11 +48,15 @@ pub(super) fn initialize(app: &mut App) -> Result<(), Box<dyn std::error::Error>
         WorkspaceInstructions::load_from_files(Vec::new())
             .map_err(|error| format!("Could not load workspace instructions: {error}"))?,
         Scheduler::new(),
+        computer_control.clone(),
+        "".to_string(),
+        OllamaClient::new(&config.ollama_url, &config.embedding_model),
     );
     app.manage(AppState {
         config_path,
         config: RwLock::new(config),
         agent_loop: tokio::sync::Mutex::new(Some(agent_loop)),
+        computer_control: computer_control,
     });
     Ok(())
 }
@@ -56,21 +66,18 @@ fn ensure_app_data_dir(path: &Path) -> std::io::Result<()> {
 }
 
 #[tauri::command]
-pub(super) fn get_index_folders(state: State<'_, AppState>) -> Result<Vec<String>, String> {
-    let config = state
-        .config
-        .read()
-        .map_err(|error| format!("Could not read app configuration: {error}"))?;
-
-    Ok(config
-        .index_folders
-        .iter()
-        .map(|folder| folder.to_string_lossy().into_owned())
-        .collect())
+pub async fn get_timeline(state: State<'_, AppState>) -> Result<Vec<TimelineStep>, String> {
+    let agent_loop_lock = state.agent_loop.lock().await.map_err(|_| "Failed to lock agent_loop".to_string())?;
+    if let Some(agent_loop) = agent_loop_lock.as_ref() {
+        Ok(agent_loop.timeline.clone())
+    } else {
+        Err("Agent loop not initialized".to_string())
+    }
 }
 
+
 #[tauri::command]
-pub(super) fn add_index_folder(
+pub fn add_index_folder(
     path: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
@@ -211,43 +218,13 @@ pub(super) async fn start_goal(goal: String, state: State<'_, AppState>) -> Resu
     if goal.is_empty() {
         return Err("A goal is required.".to_string());
     }
-}
 
-#[tauri::command]
-pub(super) fn read_file(path: String, state: State<'_, AppState>) -> Result<String, String> {
-    let file_manager = crate::mcp::file_tools::FileToolManager::new(
-        &*state.config.lock().map_err(|e| e.to_string())?,
-    );
-
-    match file_manager.read_file(&PathBuf::from(path)) {
-        Ok(content) => Ok(String::from_utf8_lossy(&content).to_string()),
-        Err(e) => Err(e.to_string()),
-    }
-}
-
-#[tauri::command]
-pub(super) fn undo_last_operation(state: State<'_, AppState>) -> Result<String, String> {
-    let file_manager = crate::mcp::file_tools::FileToolManager::new(
-        &*state.config.lock().map_err(|e| e.to_string())?,
-    );
-
-    match file_manager.undo() {
-        Ok(_) => Ok("Undo successful".to_string()),
-        Err(e) => Err(e.to_string()),
-    }
-}
-
-#[tauri::command]
-pub(super) fn save_metrics_app(state: State<'_, AppState>) -> Result<(), String> {
-    let path = state.config_path.parent().unwrap().join("metrics.json");
-    crate::metrics::save_metrics(path.to_str().unwrap()).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub(super) async fn get_timeline(state: State<'_, AppState>) -> Result<Vec<TimelineStep>, String> {
-    let agent_loop_opt = state.agent_loop.lock().await;
-    if let Some(ref agent_loop) = *agent_loop_opt {
-        Ok(agent_loop.timeline.clone())
+    let mut agent_loop_opt = state.agent_loop.lock().await;
+    if let Some(ref mut agent_loop) = *agent_loop_opt {
+        agent_loop.state = AgentState::Executing;
+        agent_loop.current_goal = goal.to_string();
+        agent_loop.current_step = 0;
+        Ok(format!("Started goal: {}", goal))
     } else {
         Err("AgentLoop not initialized".to_string())
     }

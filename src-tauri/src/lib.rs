@@ -14,19 +14,20 @@ pub mod retrieval;
 pub mod scanner;
 pub mod scheduler;
 pub mod search;
-pub mod scheduler;
+pub mod memory;
+
 
 // MCP modules for server management and tool discovery
 pub mod mcp;
 
 
 #[cfg(feature = "desktop")]
-mod desktop;
+pub mod desktop;
 
-#[cfg(feature = "desktop")]
 pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_screenshots::init())
         .setup(desktop::initialize)
         .invoke_handler(tauri::generate_handler![
             desktop::get_index_folders,
@@ -40,6 +41,7 @@ pub fn run() -> tauri::Result<()> {
             desktop::get_timeline,
             desktop::handle_approval
         ])
+
         .run(tauri::generate_context!())
 }
 

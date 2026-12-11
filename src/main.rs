@@ -70,7 +70,8 @@ pub mod utils {
                 format!("Failed to parse config: {}", e),
             )))?;
         
-        Ok(serde_json::Value::Null) // Placeholder
+        Ok(content)
+
     }
     
     /// Simple configuration validation

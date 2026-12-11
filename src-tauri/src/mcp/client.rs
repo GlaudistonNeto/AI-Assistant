@@ -124,6 +124,8 @@ impl McpClient {
             ),
         };
 
+
+
         // On Windows, npx is a .cmd shim.
         let program = if cfg!(windows) && command == "npx" {
             "npx.cmd".to_string()
