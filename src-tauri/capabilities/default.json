@@ -3,5 +3,5 @@
   "identifier": "main-capability",
   "description": "Allow the main window to choose folders.",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open"]
+  "permissions": ["core:default"]
 }

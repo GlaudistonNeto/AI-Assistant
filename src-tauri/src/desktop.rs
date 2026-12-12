@@ -9,12 +9,13 @@ use crate::models::{AppConfig, SearchResult};
 use crate::ollama::OllamaClient;
 use crate::rag::RagPipeline;
 use crate::scheduler::Scheduler;
-use crate::search::search_by_name;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
-use tauri::{App, Manager, State};
+use tauri::{Manager, State};
 
-pub(super) struct AppState {
+pub struct AppState {
+
+
     pub config_path: PathBuf,
     pub config: RwLock<AppConfig>,
     pub agent_loop: tokio::sync::Mutex<Option<AgentLoop>>,
@@ -58,6 +59,8 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         agent_loop: tokio::sync::Mutex::new(Some(agent_loop)),
         computer_control: computer_control,
     });
+
+
     Ok(())
 }
 
@@ -66,7 +69,25 @@ fn ensure_app_data_dir(path: &Path) -> std::io::Result<()> {
 }
 
 #[tauri::command]
-pub(super) fn get_index_folders(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+pub async fn get_timeline(state: State<'_, AppState>) -> Result<Vec<TimelineStep>, String> {
+    let agent_loop_lock = state
+        .agent_loop
+        .lock()
+        .await;
+    if let Some(agent_loop) = agent_loop_lock.as_ref() {
+
+        Ok(agent_loop.timeline.clone())
+    } else {
+        Err("Agent loop not initialized".to_string())
+    }
+}
+
+#[tauri::command]
+pub fn get_index_folders(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+
+
+
+
     let config = state
         .config
         .read()
@@ -88,6 +109,7 @@ pub fn add_index_folder(
     path: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
+
     let folder = PathBuf::from(path)
         .canonicalize()
         .map_err(|error| format!("Could not open the selected folder: {error}"))?;
@@ -113,10 +135,13 @@ pub fn add_index_folder(
 }
 
 #[tauri::command]
-pub(super) fn remove_index_folder(
+pub fn remove_index_folder(
     path: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
+
+
+
     let mut config = state
         .config
         .write()
@@ -137,10 +162,11 @@ pub(super) fn remove_index_folder(
 }
 
 #[tauri::command]
-pub(super) async fn search_files(
+pub async fn search_files(
     query: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<SearchResult>, String> {
+
     let query = query.trim().to_string();
     if query.is_empty() {
         return Ok(Vec::new());
@@ -182,11 +208,12 @@ pub(super) async fn search_files(
 }
 
 #[tauri::command]
-pub(super) fn write_file(
+pub fn write_file(
     path: String,
     content: Vec<u8>,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
+
     let file_manager = crate::mcp::file_tools::FileToolManager::new(
         &*state.config.read().map_err(|e| e.to_string())?,
     );

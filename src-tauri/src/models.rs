@@ -3,6 +3,8 @@ use std::path::PathBuf;
 use crate::mcp::types::McpTransport;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+
+
 pub struct TextContent {
     pub text: String,
     pub metadata: std::collections::HashMap<String, String>,

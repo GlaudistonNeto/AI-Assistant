@@ -47,6 +47,8 @@ windows = { version = "0.52", features = ["Win32_Foundation", "Win32_UI_WindowsA
 x11-dl = "2.21.0"
 
 [build-dependencies]
+
+
 tauri-build = { version = "2", features = [] }
 
 [dev-dependencies]

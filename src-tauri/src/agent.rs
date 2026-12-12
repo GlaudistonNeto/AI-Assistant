@@ -210,7 +210,7 @@ impl AgentLoop {
                 self.current_step += 1;
                 
                 let step_id = self.current_step;
-                let mut timeline_step = TimelineStep {
+                let timeline_step = TimelineStep {
                     id: step_id,
                     description: step_desc.description.clone(),
                     status: StepStatus::Running,
@@ -218,6 +218,7 @@ impl AgentLoop {
                     error: None,
                     progress: 0.0,
                 };
+
                 self.timeline.push(timeline_step.clone());
 
                 // Logic to decide which tool to call based on step

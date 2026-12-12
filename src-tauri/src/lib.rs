@@ -1,3 +1,5 @@
+use std::fs;
+
 pub mod agent;
 pub mod config;
 pub mod db;
@@ -17,9 +19,14 @@ pub mod search;
 pub mod memory;
 
 
-// MCP modules for server management and tool discovery
-pub mod mcp;
+pub fn ensure_app_data_dir(path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+    if !path.exists() {
+        fs::create_dir_all(path)?;
+    }
+    Ok(())
+}
 
+pub mod mcp;
 
 #[cfg(feature = "desktop")]
 pub mod desktop;

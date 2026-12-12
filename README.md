@@ -25,15 +25,30 @@ A local desktop application designed for both professional knowledge work ("Cowo
 - **Indexing:** Advanced processing and fragmentation of documents (PDF, DOCX, TXT) for high-speed retrieval.
 
 ## How to Use
-1. Install [Ollama](https://ollama.com/) and download the necessary models (`nomic-embed-text` and `llama3`).
-   - To run Ollama, ensure the service is active.
-   - Run the following commands to pull the required models:
-     ```bash
-     ollama pull nomic-embed-text
-     ollama pull llama3
-     ```
-2. Configure the indexing folders in the `config.json` file.
-3. Run the application to start searching your local documents.
+
+The AI-Assistant is designed for two primary modes of work: **Cowork** (Knowledge Work) and **Code** (Software Engineering).
+
+### 1. Cowork (Knowledge Work)
+Use this mode for complex, multi-step tasks that involve information processing, research, and document creation.
+- **Input:** Provide a high-level goal (e.g., "Summarize all PDFs in this folder and create a report").
+- **Process:** The assistant will automatically decompose your goal into a plan, execute the necessary steps (reading files, analyzing content), and provide a final synthesized response.
+- **Capabilities:** It can organize folders, compile reports, and manage documents based on your specified workspace.
+
+### 2. Code (Software Engineering)
+Use this mode for tasks involving writing, debugging, and delivering source code.
+- **Integration:** Works across your terminal, the desktop app, and your IDE (VS Code/JetBrains).
+- **Process:** The agent identifies necessary changes, generates code, and can be prompted to execute commands or apply fixes directly.
+
+### Core Workflow
+1. **Define the Goal:** Clearly state what you want to achieve.
+2. **Review the Plan:** The assistant will propose a step-by-step plan. You can review or suggest adjustments before it begins.
+3. **Autonomous Execution:** The assistant executes the plan, using tools like file system access, RAG (retrieval), and scheduled task processing.
+4. **Observation & Feedback:** Monitor the assistant's progress and provide feedback if it deviates from your intent.
+
+### Advanced Features
+- **Scheduled Tasks:** Set up recurring tasks that run automatically without supervision.
+- **Parallel Processing:** For large-scale projects, the assistant can break tasks into components and process them simultaneously.
+- **Local & Private:** All your data remains on your machine. No information is sent to the cloud.
 
 ---
 
