@@ -1,6 +1,6 @@
 use std::fs;
 use crate::mcp::agent::{AgentLoop, TimelineStep, AgentTask};
-use crate::config::{load_config_from, save_config_to};
+use crate::config::{add_index_folder as add_folder, load_config_from, save_config_to};
 use crate::db::Database;
 use crate::memory::{MemoryManager, WorkspaceInstructions};
 use crate::models::{AppConfig, SearchResult, McpServerConfig};
@@ -36,7 +36,7 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
     ));
     let computer_control =
         Arc::new(crate::mcp::computer_control::ComputerControl::new(app_handle));
-    let _pipeline = Arc::new(RagPipeline::new(
+    let pipeline = Arc::new(RagPipeline::new(
         config.ollama_url.clone(),
         config.embedding_model.clone(),
         provider.clone(),
@@ -112,6 +112,19 @@ pub async fn get_timeline(state: State<'_, AppState>) -> Result<Vec<TimelineStep
     } else {
         Err("Agent loop not initialized".to_string())
     }
+}
+
+#[tauri::command]
+pub fn get_index_folders(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    let config = state
+        .config
+        .read()
+        .map_err(|error| format!("Could not read app configuration: {error}"))?;
+    Ok(config
+        .index_folders
+        .iter()
+        .map(|folder| folder.to_string_lossy().into_owned())
+        .collect())
 }
 
 #[tauri::command]
@@ -270,15 +283,6 @@ pub async fn handle_approval(
         Ok(format!("Approval received: {}", action))
     } else {
         Err("Agent loop not initialized".to_string())
-    }
-}
-
-#[tauri::command]
-pub async fn get_discovered_tools(state: State<'_, AppState>) -> Result<Vec<McpTool>, String> {
-    let registry = state.discovery_registry.read().await;
-    let mut tools = Vec::new();
-    for server in registry.get_all_servers() {
-        tools.extend(server.tools.clone());
     }
     Ok(tools)
 }

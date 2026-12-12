@@ -246,7 +246,7 @@ mod platform {
     use anyhow::{anyhow, Result};
     use x11rb::connection::Connection;
     use x11rb::protocol::xproto::{
-         AtomEnum, ConnectionExt, Window,
+        AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, Window,
     };
     use x11rb::rust_connection::RustConnection;
 
@@ -297,7 +297,7 @@ mod platform {
         let reply = conn
             .get_property(false, root, active, AtomEnum::WINDOW, 0, 1)?
             .reply()?;
-        let _window = reply
+        let window = reply
             .value32()
             .ok_or_else(|| anyhow!("Failed to parse window ID"))?;
         
