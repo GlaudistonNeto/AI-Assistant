@@ -138,7 +138,7 @@ impl DiscoveryRegistry {
 }
 
 /// Represents tools discovered from an MCP server
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct DiscoveredServer {
     pub server_id: String,
     pub tools: Vec<McpTool>,

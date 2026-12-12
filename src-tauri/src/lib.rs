@@ -43,15 +43,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .setup(desktop::initialize)
         .invoke_handler(tauri::generate_handler![
             desktop::get_index_folders,
-            desktop::add_index_folder,
-            desktop::remove_index_folder,
             desktop::search_files,
             desktop::write_file,
             desktop::read_file,
             desktop::undo_last_operation,
             desktop::start_goal,
             desktop::get_timeline,
-            desktop::handle_approval
+            desktop::handle_approval,
+            desktop::get_discovered_tools
         ])
         .run(tauri::generate_context!())?;
     Ok(())

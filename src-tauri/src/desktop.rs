@@ -7,6 +7,7 @@ use crate::models::{AppConfig, SearchResult, McpServerConfig};
 use crate::ollama::OllamaClient;
 use crate::rag::RagPipeline;
 use crate::scheduler::Scheduler;
+use crate::mcp::{DiscoveryRegistry, McpTool};
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use tauri::{Manager, State};
@@ -127,28 +128,11 @@ pub fn get_index_folders(state: State<'_, AppState>) -> Result<Vec<String>, Stri
 }
 
 #[tauri::command]
-pub fn add_index_folder(
-    path: String,
-    state: State<'_, AppState>,
-) -> Result<Vec<String>, String> {
-
-    let folder = PathBuf::from(path)
-        .canonicalize()
-        .map_err(|error| format!("Could not open the selected folder: {error}"))?;
-    if !folder.is_dir() {
-        return Err("The selected path is not a folder.".to_string());
-    }
-
-    let mut config = state
+pub fn get_index_folders(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    let config = state
         .config
-        .write()
-        .map_err(|error| format!("Could not update app configuration: {error}"))?;
-    let mut updated_config = config.clone();
-    add_folder(&mut updated_config, folder);
-    save_config_to(&state.config_path, &updated_config)
-        .map_err(|error| format!("Could not save app configuration: {error}"))?;
-    *config = updated_config;
-
+        .read()
+        .map_err(|error| format!("Could not read app configuration: {error}"))?;
     Ok(config
         .index_folders
         .iter()
@@ -161,26 +145,25 @@ pub fn remove_index_folder(
     path: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
+    let config = state
+        .config
+        .read()
+        .map_err(|error| format!("Could not read app configuration: {error}"))?;
+    let mut updated_config = config.clone();
+    let folder = PathBuf::from(path);
 
+    updated_config.index_folders.retain(|p| p != &folder);
 
-
-    let mut config = state
+    let mut config_write = state
         .config
         .write()
         .map_err(|error| format!("Could not update app configuration: {error}"))?;
-    let mut updated_config = config.clone();
-    updated_config
-        .index_folders
-        .retain(|folder| folder.to_string_lossy() != path);
-    save_config_to(&state.config_path, &updated_config)
-        .map_err(|error| format!("Could not save app configuration: {error}"))?;
-    *config = updated_config;
+    *config_write = updated_config;
 
-    Ok(config
-        .index_folders
-        .iter()
-        .map(|folder| folder.to_string_lossy().into_owned())
-        .collect())
+    save_config_to(&state.config_path, &config_write)
+        .map_err(|error| format!("Could not save app configuration: {error}"))?;
+
+    Ok(config_write.index_folders.iter().map(|f| f.to_string_lossy().into_owned()).collect())
 }
 
 #[tauri::command]
@@ -301,4 +284,5 @@ pub async fn handle_approval(
     } else {
         Err("Agent loop not initialized".to_string())
     }
+    Ok(tools)
 }
