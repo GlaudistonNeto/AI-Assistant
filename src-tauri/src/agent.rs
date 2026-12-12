@@ -1,5 +1,4 @@
 use crate::mcp::types::{ComputerAction};
-use crate::models::McpServerConfig;
 use crate::mcp::types::McpClient;
 use crate::ollama::OllamaProvider;
 use crate::memory::{MemoryManager, MemoryScope, WorkspaceInstructions};
@@ -8,8 +7,6 @@ use crate::scheduler::Scheduler;
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-
-const MAX_PROMPT_MEMORIES: usize = 15;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub enum AgentAction {
@@ -174,7 +171,7 @@ impl AgentLoop {
                 self.current_step += 1;
                 
                 let step_id = self.current_step;
-                let mut timeline_step = TimelineStep {
+                let timeline_step = TimelineStep {
                     id: step_id,
                     description: step_desc.description.clone(),
                     status: StepStatus::Running,
@@ -182,6 +179,7 @@ impl AgentLoop {
                     error: None,
                     progress: 0.0,
                 };
+
                 self.timeline.push(timeline_step.clone());
 
                 // Logic to decide which tool to call based on step

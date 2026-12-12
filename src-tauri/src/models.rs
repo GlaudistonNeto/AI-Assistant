@@ -3,6 +3,8 @@ use std::path::PathBuf;
 use crate::mcp::types::McpTransport;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+
+
 pub struct TextContent {
     pub text: String,
     pub metadata: std::collections::HashMap<String, String>,
@@ -36,7 +38,6 @@ pub struct McpServerConfig {
     #[serde(default)]
     pub url: String,
     #[serde(default)]
-    pub transport: Option<McpTransport
     pub transport: Option<McpTransport>,
     #[serde(default)]
     pub command: Option<String>,
