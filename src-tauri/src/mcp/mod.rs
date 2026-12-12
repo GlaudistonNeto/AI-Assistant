@@ -7,6 +7,7 @@ pub mod ollama;
 pub mod permissions;
 pub mod computer_control;
 pub mod types;
+pub mod agent;
 
 pub use lifecycle::{LifecycleConfig, McpLifecycle, McpLifecycleManager, RestartHistory};
 pub use types::{McpTool, ComputerAction};

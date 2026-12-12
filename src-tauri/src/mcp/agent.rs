@@ -1,9 +1,11 @@
 use std::sync::Arc;
 use anyhow::{Context, Result, anyhow};
 use serde::{Serialize, Deserialize};
-use crate::mcp::types::{McpTool, McpResponse, McpClient};
+use crate::mcp::types::McpClient;
 use crate::mcp::file_tools::FileToolManager;
-use crate::config::AppConfig;
+use crate::models::AppConfig;
+use crate::memory::{MemoryManager, WorkspaceInstructions};
+use crate::scheduler::Scheduler;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AgentTask {
@@ -23,18 +25,53 @@ pub struct AgentStep {
     pub tool_args: Option<serde_json::Value>,
 }
 
+#[derive(Debug, Clone)]
+pub struct AgentState {
+    pub current_step: usize,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TimelineStep {
+    pub step_index: usize,
+    pub description: String,
+    pub result: String,
+}
+
 pub struct AgentLoop {
-    pub client: Arc<McpClient>,
+    pub client: Arc<tokio::sync::Mutex<McpClient>>,
     pub file_manager: Arc<FileToolManager>,
     pub config: AppConfig,
+    pub timeline: Vec<TimelineStep>,
+    pub memory_manager: MemoryManager,
+    pub workspace_instructions: WorkspaceInstructions,
+    pub scheduler: Scheduler,
+    pub computer_control: Arc<crate::mcp::computer_control::ComputerControl>,
+    pub ollama_client: Arc<crate::ollama::OllamaClient>,
 }
 
 impl AgentLoop {
-    pub fn new(client: Arc<McpClient>, file_manager: Arc<FileToolManager>, config: AppConfig) -> Self {
+    pub fn new(
+        client: Arc<tokio::sync::Mutex<McpClient>>,
+        file_manager: Arc<FileToolManager>,
+        config: AppConfig,
+        timeline: Vec<TimelineStep>,
+        memory_manager: MemoryManager,
+        workspace_instructions: WorkspaceInstructions,
+        scheduler: Scheduler,
+        computer_control: Arc<crate::mcp::computer_control::ComputerControl>,
+        ollama_client: Arc<crate::ollama::OllamaClient>,
+    ) -> Self {
         Self {
             client,
             file_manager,
             config,
+            timeline,
+            memory_manager,
+            workspace_instructions,
+            scheduler,
+            computer_control,
+            ollama_client,
         }
     }
 
@@ -42,7 +79,7 @@ impl AgentLoop {
         println!("Starting agent loop for goal: {}", task.goal);
 
         // 1. Plan Generation
-        let plan = self.generate_plan(&task).await?;
+        let mut plan = self.generate_plan(&task).await?;
         println!("Generated plan: {:?}", plan);
 
         let mut current_step_idx = 0;
@@ -61,7 +98,7 @@ impl AgentLoop {
             println!("Executing step {}: {}", current_step_idx + 1, step.description);
 
             let result = if let Some(tool_name) = &step.tool_name {
-                self.execute_tool(tool_name, step.tool_args.clone()).await
+            self.execute_tool(tool_name, step.tool_args.clone().unwrap_or(serde_json::Value::Null)).await
             } else {
                 Ok("No tool specified".to_string())
             };
@@ -101,7 +138,13 @@ impl AgentLoop {
             task.goal
         );
 
-        let response = self.client.ollama.generate_prompt(&prompt).await?;
+        use crate::ollama::OllamaProvider;
+        use std::borrow::Cow;
+
+        let response = self.ollama_client.generate_completion(
+            &self.ollama_client.model,
+            &prompt
+        ).await?;
         let plan: AgentPlan = serde_json::from_str(&response).map_err(|e| anyhow!("Failed to parse plan from Ollama: {e}"))?;
         Ok(plan)
     }
@@ -112,13 +155,14 @@ impl AgentLoop {
             let path = args["path"].as_str().unwrap_or_default().to_string();
             let content = args["content"].as_str().unwrap_or_default().to_string();
             
-            let path_buf = std::path::PathBuf::from(path);
+            let path_buf = std::path::PathBuf::from(&path);
             self.file_manager.write_file(&path_buf, content.as_bytes())?;
             Ok(format!("Successfully wrote to {}", path))
         } else {
             // Call MCP tool
-            let response = self.client.call_tool(tool_name, args).await?;
-            Ok(response)
+            let mut client = self.client.lock().await;
+            let response = client.call_tool(tool_name, args).await?;
+            Ok(response.to_string())
         }
     }
 
