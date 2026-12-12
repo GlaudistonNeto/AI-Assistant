@@ -187,8 +187,7 @@ fn parse_key(name: &str) -> Result<Key> {
     Ok(key)
 }
 
-async fn take_screenshot(_handle: &AppHandle) -> Result<String> {
-
+async fn take_screenshot(handle: &AppHandle) -> Result<String> {
     // Currently using a mock implementation as the plugin is not yet fully configured
     Ok("Screenshot path: mock_path".to_string())
 }

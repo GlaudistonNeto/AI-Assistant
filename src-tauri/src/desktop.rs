@@ -1,8 +1,10 @@
 use std::fs;
+use std::path::Path;
 use crate::agent::{AgentLoop, AgentState, TimelineStep};
 use crate::config::{add_index_folder as add_folder, load_config_from, save_config_to};
 use crate::db::Database;
 use crate::memory::{MemoryManager, WorkspaceInstructions};
+use crate::metrics::{init_metrics, METRICS};
 use crate::models::{AppConfig, SearchResult};
 use crate::ollama::OllamaClient;
 use crate::rag::RagPipeline;
@@ -17,11 +19,10 @@ pub struct AppState {
     pub config_path: PathBuf,
     pub config: RwLock<AppConfig>,
     pub agent_loop: tokio::sync::Mutex<Option<AgentLoop>>,
+    pub computer_control: Arc<crate::mcp::computer_control::ComputerControl>,
 }
 
 pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-
-
     let app_handle = app.handle().clone();
     let config_path = app.path().app_data_dir()?.join("config.json");
     let config = load_config_from(&config_path)?;
@@ -56,10 +57,15 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         config_path,
         config: RwLock::new(config),
         agent_loop: tokio::sync::Mutex::new(Some(agent_loop)),
+        computer_control: computer_control,
     });
 
 
     Ok(())
+}
+
+fn ensure_app_data_dir(path: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(path)
 }
 
 #[tauri::command]
@@ -86,12 +92,17 @@ pub fn get_index_folders(state: State<'_, AppState>) -> Result<Vec<String>, Stri
         .config
         .read()
         .map_err(|error| format!("Could not read app configuration: {error}"))?;
-    Ok(config
-        .index_folders
-        .iter()
-        .map(|folder| folder.to_string_lossy().into_owned())
-        .collect())
+
+#[tauri::command]
+pub async fn get_timeline(state: State<'_, AppState>) -> Result<Vec<TimelineStep>, String> {
+    let agent_loop_lock = state.agent_loop.lock().await.map_err(|_| "Failed to lock agent_loop".to_string())?;
+    if let Some(agent_loop) = agent_loop_lock.as_ref() {
+        Ok(agent_loop.timeline.clone())
+    } else {
+        Err("Agent loop not initialized".to_string())
+    }
 }
+
 
 #[tauri::command]
 pub fn add_index_folder(
@@ -169,6 +180,7 @@ pub async fn search_files(
 
     let mut results = Vec::new();
     for folder in folders {
+        // Borrow `folder` so it can still be used when building the result.
         let Ok(entries) = fs::read_dir(&folder) else {
             continue;
         };
@@ -235,10 +247,37 @@ pub(super) fn undo_last_operation(state: State<'_, AppState>) -> Result<String, 
 }
 
 #[tauri::command]
-pub(super) async fn start_goal(
-    goal: String,
-    state: State<'_, AppState>,
-) -> Result<String, String> {
+pub(super) async fn start_goal(goal: String, state: State<'_, AppState>) -> Result<String, String> {
+    let goal = goal.trim();
+    if goal.is_empty() {
+        return Err("A goal is required.".to_string());
+    }
+}
+
+#[tauri::command]
+pub(super) fn read_file(path: String, state: State<'_, AppState>) -> Result<String, String> {
+    let config = state.config.read().map_err(|e| e.to_string())?;
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(&config);
+
+    match file_manager.read_file(&PathBuf::from(path)) {
+        Ok(content) => Ok(String::from_utf8_lossy(&content).to_string()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+pub(super) fn undo_last_operation(state: State<'_, AppState>) -> Result<String, String> {
+    let config = state.config.read().map_err(|e| e.to_string())?;
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(&config);
+
+    match file_manager.undo() {
+        Ok(_) => Ok("Undo successful".to_string()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+pub(super) async fn start_goal(goal: String, state: State<'_, AppState>) -> Result<String, String> {
     let goal = goal.trim();
     if goal.is_empty() {
         return Err("A goal is required.".to_string());
@@ -250,6 +289,16 @@ pub(super) async fn start_goal(
         agent_loop.current_goal = goal.to_string();
         agent_loop.current_step = 0;
         Ok(format!("Started goal: {}", goal))
+    } else {
+        Err("AgentLoop not initialized".to_string())
+    }
+}
+
+#[tauri::command]
+pub(super) async fn get_timeline(state: State<'_, AppState>) -> Result<Vec<TimelineStep>, String> {
+    let agent_loop_opt = state.agent_loop.lock().await;
+    if let Some(ref agent_loop) = *agent_loop_opt {
+        Ok(agent_loop.timeline.clone())
     } else {
         Err("AgentLoop not initialized".to_string())
     }
@@ -276,7 +325,7 @@ pub(super) async fn handle_approval(
 
 #[cfg(test)]
 mod tests {
-    use crate::ensure_app_data_dir;
+    use super::ensure_app_data_dir;
 
     #[test]
     fn creates_missing_app_data_directory() {

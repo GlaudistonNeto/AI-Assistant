@@ -16,9 +16,8 @@ required-features = ["desktop"]
 
 [features]
 default = ["desktop"]
-desktop = ["dep:tauri", "dep:enigo"]
+desktop = ["dep:tauri", "dep:tauri-plugin-dialog"]
 custom-protocol = ["tauri/custom-protocol"]
-
 
 [dependencies]
 anyhow = "1"
@@ -33,6 +32,8 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
 tauri = { version = "2", optional = true, features = [] }
+tauri-plugin-dialog = { version = "2", optional = true }
+tauri-plugin-screenshots = { version = "2", optional = true }
 tokio = { version = "1", features = ["full"] }
 url = "2"
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
@@ -41,9 +42,7 @@ walkdir = "2.4"
 sha2 = "0.10"
 chrono = "0.4"
 enigo = { version = "0.2.0", optional = true }
-tauri-plugin-dialog = "2.9.0"
-tauri-plugin-screenshots = "2.2.0"
-
+windows = { version = "0.52", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 x11-dl = "2.21.0"
 

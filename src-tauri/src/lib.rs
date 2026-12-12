@@ -15,7 +15,9 @@ pub mod rag;
 pub mod retrieval;
 pub mod scanner;
 pub mod scheduler;
+pub mod search;
 pub mod memory;
+
 
 pub fn ensure_app_data_dir(path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
     if !path.exists() {
@@ -29,7 +31,7 @@ pub mod mcp;
 #[cfg(feature = "desktop")]
 pub mod desktop;
 
-pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_screenshots::init())
@@ -46,6 +48,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             desktop::get_timeline,
             desktop::handle_approval
         ])
-        .run(tauri::generate_context!())?;
-    Ok(())
+
+        .run(tauri::generate_context!())
 }
+
