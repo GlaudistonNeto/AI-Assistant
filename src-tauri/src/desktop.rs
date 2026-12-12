@@ -7,12 +7,13 @@ use crate::models::{AppConfig, SearchResult, McpServerConfig};
 use crate::ollama::OllamaClient;
 use crate::rag::RagPipeline;
 use crate::scheduler::Scheduler;
-use crate::mcp::discovery::DiscoveryRegistry;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use tauri::{Manager, State};
 
 pub struct AppState {
+
+
     pub config_path: PathBuf,
     pub config: RwLock<AppConfig>,
     pub agent_loop: tokio::sync::Mutex<Option<AgentLoop>>,
@@ -70,8 +71,37 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         file_manager: Arc::new(crate::mcp::file_tools::FileToolManager::new(&config)),
     });
 
+
     Ok(())
 }
+
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_timeline(state: State<'_, AppState>) -> Result<Vec<TimelineStep>, String> {
+    let agent_loop_lock = state
+        .agent_loop
+        .lock()
+        .await;
+    if let Some(agent_loop) = agent_loop_lock.as_ref() {
+
+        Ok(agent_loop.timeline.clone())
+    } else {
+        Err("Agent loop not initialized".to_string())
+    }
+}
+
+#[tauri::command]
+pub fn get_index_folders(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+
+
+
+
+    let config = state
+        .config
+        .read()
+        .map_err(|error| format!("Could not read app configuration: {error}"))?;
 
 #[tauri::command]
 pub async fn get_timeline(state: State<'_, AppState>) -> Result<Vec<TimelineStep>, String> {
@@ -101,6 +131,7 @@ pub fn add_index_folder(
     path: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
+
     let folder = PathBuf::from(path)
         .canonicalize()
         .map_err(|error| format!("Could not open the selected folder: {error}"))?;
@@ -130,6 +161,9 @@ pub fn remove_index_folder(
     path: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
+
+
+
     let mut config = state
         .config
         .write()
@@ -154,6 +188,7 @@ pub async fn search_files(
     query: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<SearchResult>, String> {
+
     let query = query.trim().to_string();
     if query.is_empty() {
         return Ok(Vec::new());
@@ -198,7 +233,10 @@ pub fn write_file(
     content: String,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-    let file_manager = state.file_manager.clone();
+
+    let file_manager = crate::mcp::file_tools::FileToolManager::new(
+        &*state.config.read().map_err(|e| e.to_string())?,
+    );
 
     match file_manager.write_file(std::path::Path::new(&path), content.as_bytes()) {
         Ok(_) => Ok("File written successfully".to_string()),
