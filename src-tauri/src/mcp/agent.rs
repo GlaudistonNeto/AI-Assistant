@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Result, anyhow};
 use serde::{Serialize, Deserialize};
 use crate::mcp::types::McpClient;
 use crate::mcp::file_tools::FileToolManager;
@@ -139,7 +139,7 @@ impl AgentLoop {
         );
 
         use crate::ollama::OllamaProvider;
-        use std::borrow::Cow;
+        // std::borrow::Cow removed
 
         let response = self.ollama_client.generate_completion(
             &self.ollama_client.model,
@@ -166,7 +166,7 @@ impl AgentLoop {
         }
     }
 
-    async fn replan(&self, task: &AgentTask, observations: &[String], current_plan: &AgentPlan) -> Result<AgentPlan> {
+    async fn replan(&self, _task: &AgentTask, _observations: &[String], current_plan: &AgentPlan) -> Result<AgentPlan> {
         // Mock replan logic
         println!("Re-planning based on observations...");
         Ok(current_plan.clone())

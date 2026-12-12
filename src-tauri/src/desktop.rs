@@ -1,13 +1,13 @@
 use std::fs;
 use crate::mcp::agent::{AgentLoop, TimelineStep, AgentTask};
-use crate::config::{add_index_folder as add_folder, load_config_from, save_config_to};
+use crate::config::{load_config_from, save_config_to};
 use crate::db::Database;
 use crate::memory::{MemoryManager, WorkspaceInstructions};
 use crate::models::{AppConfig, SearchResult, McpServerConfig};
 use crate::ollama::OllamaClient;
 use crate::rag::RagPipeline;
 use crate::scheduler::Scheduler;
-use crate::mcp::discovery::DiscoveryRegistry;
+use crate::mcp::{DiscoveryRegistry, McpTool};
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use tauri::{Manager, State};
@@ -34,7 +34,7 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
     ));
     let computer_control =
         Arc::new(crate::mcp::computer_control::ComputerControl::new(app_handle));
-    let pipeline = Arc::new(RagPipeline::new(
+    let _pipeline = Arc::new(RagPipeline::new(
         config.ollama_url.clone(),
         config.embedding_model.clone(),
         provider.clone(),
@@ -97,56 +97,29 @@ pub fn get_index_folders(state: State<'_, AppState>) -> Result<Vec<String>, Stri
 }
 
 #[tauri::command]
-pub fn add_index_folder(
-    path: String,
-    state: State<'_, AppState>,
-) -> Result<Vec<String>, String> {
-    let folder = PathBuf::from(path)
-        .canonicalize()
-        .map_err(|error| format!("Could not open the selected folder: {error}"))?;
-    if !folder.is_dir() {
-        return Err("The selected path is not a folder.".to_string());
-    }
-
-    let mut config = state
-        .config
-        .write()
-        .map_err(|error| format!("Could not update app configuration: {error}"))?;
-    let mut updated_config = config.clone();
-    add_folder(&mut updated_config, folder);
-    save_config_to(&state.config_path, &updated_config)
-        .map_err(|error| format!("Could not save app configuration: {error}"))?;
-    *config = updated_config;
-
-    Ok(config
-        .index_folders
-        .iter()
-        .map(|folder| folder.to_string_lossy().into_owned())
-        .collect())
-}
-
-#[tauri::command]
 pub fn remove_index_folder(
     path: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
-    let mut config = state
+    let config = state
+        .config
+        .read()
+        .map_err(|error| format!("Could not read app configuration: {error}"))?;
+    let mut updated_config = config.clone();
+    let folder = PathBuf::from(path);
+
+    updated_config.index_folders.retain(|p| p != &folder);
+
+    let mut config_write = state
         .config
         .write()
         .map_err(|error| format!("Could not update app configuration: {error}"))?;
-    let mut updated_config = config.clone();
-    updated_config
-        .index_folders
-        .retain(|folder| folder.to_string_lossy() != path);
-    save_config_to(&state.config_path, &updated_config)
-        .map_err(|error| format!("Could not save app configuration: {error}"))?;
-    *config = updated_config;
+    *config_write = updated_config;
 
-    Ok(config
-        .index_folders
-        .iter()
-        .map(|folder| folder.to_string_lossy().into_owned())
-        .collect())
+    save_config_to(&state.config_path, &config_write)
+        .map_err(|error| format!("Could not save app configuration: {error}"))?;
+
+    Ok(config_write.index_folders.iter().map(|f| f.to_string_lossy().into_owned()).collect())
 }
 
 #[tauri::command]
@@ -263,4 +236,14 @@ pub async fn handle_approval(
     } else {
         Err("Agent loop not initialized".to_string())
     }
+}
+
+#[tauri::command]
+pub async fn get_discovered_tools(state: State<'_, AppState>) -> Result<Vec<McpTool>, String> {
+    let registry = state.discovery_registry.read().await;
+    let mut tools = Vec::new();
+    for server in registry.get_all_servers() {
+        tools.extend(server.tools.clone());
+    }
+    Ok(tools)
 }
