@@ -38,7 +38,6 @@ pub struct McpServerConfig {
     #[serde(default)]
     pub url: String,
     #[serde(default)]
-    pub transport: Option<McpTransport
     pub transport: Option<McpTransport>,
     #[serde(default)]
     pub command: Option<String>,
