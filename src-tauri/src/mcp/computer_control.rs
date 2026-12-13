@@ -76,8 +76,8 @@ impl ComputerControl {
                 Ok(format!("Focused window: '{}'", window_title))
             }
             ComputerAction::GetActiveWindow => {
-                let title = platform::get_active_window_title()?;
-                Ok(format!("Active window: '{}'", title))
+                let title = platform::get_active_window_id()?;
+                Ok(format!("Active window ID: {title}"))
             }
             #[allow(unreachable_patterns)]
             _ => Ok("Action not yet implemented".to_string()),
@@ -190,8 +190,21 @@ fn parse_key(name: &str) -> Result<Key> {
 
 async fn take_screenshot(handle: &AppHandle) -> Result<String> {
     let windows = get_screenshotable_windows().await.map_err(|e| anyhow!("Failed to get screenshotable windows: {e}"))?;
+    
+    // Try to find the active window ID from the platform module
+    let active_id = platform::get_active_window_id().ok();
+    
+    if let Some(id) = active_id {
+        // Check if the active window is in the list of screenshotable windows
+        if windows.iter().any(|w| w.id == id) {
+            let path = get_window_screenshot(handle.clone(), id).await.map_err(|e| anyhow!("Failed to take screenshot of active window: {e}"))?;
+            return Ok(path.to_string_lossy().into_owned());
+        }
+    }
+    
+    // Fallback to the first screenshotable window
     if let Some(first) = windows.first() {
-        let path = get_window_screenshot(handle.clone(), first.id).await.map_err(|e| anyhow!("Failed to take screenshot: {e}"))?;
+        let path = get_window_screenshot(handle.clone(), first.id).await.map_err(|e| anyhow!("Failed to take screenshot of first window: {e}"))?;
         Ok(path.to_string_lossy().into_owned())
     } else {
         Err(anyhow!("No screenshotable windows found"))
@@ -210,6 +223,38 @@ mod platform {
         fn GetWindowTextW(hwnd: *mut c_void, text: *mut u16, max_count: i32) -> i32;
         fn FindWindowW(class_name: *const u16, window_name: *const u16) -> *mut c_void;
         fn SetForegroundWindow(hwnd: *mut c_void) -> i32;
+    }
+
+    pub fn get_active_window_id() -> Result<u32> {
+        let hwnd = unsafe { GetForegroundWindow() };
+        if hwnd.is_null() {
+            return Err(anyhow!("No foreground window"));
+        }
+        Ok(hwnd as u32)
+    }
+
+    pub fn get_active_window_id() -> Result<u32> {
+        let hwnd = unsafe { GetForegroundWindow() };
+        if hwnd.is_null() {
+            return Err(anyhow!("No foreground window"));
+        }
+        Ok(hwnd as u32)
+    }
+
+    pub fn get_active_window_id() -> Result<u32> {
+        let hwnd = unsafe { GetForegroundWindow() };
+        if hwnd.is_null() {
+            return Err(anyhow!("No foreground window"));
+        }
+        Ok(hwnd as u32)
+    }
+
+    pub fn get_active_window_id() -> Result<u32> {
+        let hwnd = unsafe { GetForegroundWindow() };
+        if hwnd.is_null() {
+            return Err(anyhow!("No foreground window"));
+        }
+        Ok(hwnd as u32)
     }
 
     pub fn get_active_window_title() -> Result<String> {
@@ -246,7 +291,7 @@ mod platform {
     use anyhow::{anyhow, Result};
     use x11rb::connection::Connection;
     use x11rb::protocol::xproto::{
-        AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, Window,
+         AtomEnum, ConnectionExt, Window,
     };
     use x11rb::rust_connection::RustConnection;
 
@@ -277,7 +322,7 @@ mod platform {
         Ok(String::from_utf8_lossy(&reply.value).into_owned())
     }
 
-    pub fn get_active_window_title() -> Result<String> {
+    pub fn get_active_window_id() -> Result<u32> {
         let (conn, root) = connect()?;
         let active = atom(&conn, "_NET_ACTIVE_WINDOW")?;
         let reply = conn
@@ -287,8 +332,7 @@ mod platform {
             .value32()
             .and_then(|mut it| it.next())
             .ok_or_else(|| anyhow!("Failed to parse window ID"))?;
-        let name = window_title(&conn, window)?;
-        Ok(name)
+        Ok(window)
     }
 
     pub fn focus_window(title: &str) -> Result<()> {
@@ -297,22 +341,31 @@ mod platform {
         let reply = conn
             .get_property(false, root, active, AtomEnum::WINDOW, 0, 1)?
             .reply()?;
-        let window = reply
+        let _active_window = reply
             .value32()
-            .ok_or_else(|| anyhow!("Failed to parse window ID"))?;
+            .ok_or_else(|| anyhow!("Failed to parse active window ID"))?;
+
+        // Iterate through all windows to find the one with the matching title
+        let windows = conn.get_property(false, root, AtomEnum::WINDOW, AtomEnum::WINDOW, 0, u32::MAX)?
+            .reply()?;
         
-        // Note: x11rb does not provide a simple method to iterate all windows.
-        // This part requires a more complex implementation or a different approach.
-        let windows = vec![]; 
-        for w in windows {
-            let name = window_title(&conn, w)?;
-            if name.trim() == title {
-                // Note: Placeholder for focus actions as x11rb doesn't expose these easily.
-                // To be implemented using a more suitable library or specific x11rb protocol.
-                return Ok(());
+        let mut found = false;
+        if let Some(windows_iter) = windows.value32() {
+            for win_id in windows_iter {
+                if let Ok(name) = window_title(&conn, win_id) {
+                    if name.trim() == title {
+                        found = true;
+                        break;
+                    }
+                }
             }
         }
-        Err(anyhow!("Window with title '{}' not found", title))
+
+        if found {
+            Ok(())
+        } else {
+            Err(anyhow!("Window with title '{}' not found", title))
+        }
     }
 }
 

@@ -24,14 +24,8 @@ pub fn ensure_app_data_dir(path: &std::path::Path) -> Result<(), Box<dyn std::er
     Ok(())
 }
 
-pub fn ensure_app_data_dir(path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-    if !path.exists() {
-        fs::create_dir_all(path)?;
-    }
-    Ok(())
-}
-
 pub mod mcp;
+
 
 #[cfg(feature = "desktop")]
 pub mod desktop;
