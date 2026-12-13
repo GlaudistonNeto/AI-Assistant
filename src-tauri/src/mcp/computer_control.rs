@@ -233,30 +233,6 @@ mod platform {
         Ok(hwnd as u32)
     }
 
-    pub fn get_active_window_id() -> Result<u32> {
-        let hwnd = unsafe { GetForegroundWindow() };
-        if hwnd.is_null() {
-            return Err(anyhow!("No foreground window"));
-        }
-        Ok(hwnd as u32)
-    }
-
-    pub fn get_active_window_id() -> Result<u32> {
-        let hwnd = unsafe { GetForegroundWindow() };
-        if hwnd.is_null() {
-            return Err(anyhow!("No foreground window"));
-        }
-        Ok(hwnd as u32)
-    }
-
-    pub fn get_active_window_id() -> Result<u32> {
-        let hwnd = unsafe { GetForegroundWindow() };
-        if hwnd.is_null() {
-            return Err(anyhow!("No foreground window"));
-        }
-        Ok(hwnd as u32)
-    }
-
     pub fn get_active_window_title() -> Result<String> {
         let hwnd = unsafe { GetForegroundWindow() };
         if hwnd.is_null() {
