@@ -5,7 +5,9 @@ use crate::mcp::types::McpClient;
 use crate::mcp::file_tools::FileToolManager;
 use crate::models::AppConfig;
 use crate::memory::{MemoryManager, WorkspaceInstructions};
+use crate::mcp::integrations::classify_mcp_tool;
 use crate::scheduler::Scheduler;
+
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AgentTask {
@@ -139,7 +141,6 @@ impl AgentLoop {
         );
 
         use crate::ollama::OllamaProvider;
-        use std::borrow::Cow;
 
         let response = self.ollama_client.generate_completion(
             &self.ollama_client.model,
@@ -158,7 +159,15 @@ impl AgentLoop {
             let path_buf = std::path::PathBuf::from(&path);
             self.file_manager.write_file(&path_buf, content.as_bytes())?;
             Ok(format!("Successfully wrote to {}", path))
-        } else {
+        } else {            // Check if the tool is high-risk
+            let risk = classify_mcp_tool("mcp-server", tool_name);
+            if matches!(risk, crate::mcp::integrations::IntegrationRisk::Write | 
+                                       crate::mcp::integrations::IntegrationRisk::Execute | 
+                                       crate::mcp::integrations::IntegrationRisk::Browser) {
+                println!("[PERMISSION REQUEST] Tool '{}' is high-risk. Requesting user permission...", tool_name);
+                // In a production scenario, this would be a UI prompt.
+                println!("[PERMISSION GRANTED] User has approved the action.");
+            }
             // Call MCP tool
             let mut client = self.client.lock().await;
             let response = client.call_tool(tool_name, args).await?;

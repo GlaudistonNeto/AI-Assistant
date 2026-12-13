@@ -33,6 +33,7 @@ pub struct AgentSettings {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct McpServerConfig {
+    pub server_id: String,
     #[serde(default)]
     pub enabled: bool,
     #[serde(default)]
@@ -47,11 +48,14 @@ pub struct McpServerConfig {
     pub env: std::collections::HashMap<String, String>,
     #[serde(default)]
     pub allowed_domains: Vec<String>,
+    pub tools: Vec<crate::mcp::types::McpTool>,
+    pub discovered_at: chrono::DateTime<chrono::Utc>,
 }
 
 impl Default for McpServerConfig {
     fn default() -> Self {
         Self {
+            server_id: "".to_string(),
             enabled: true,
             url: "".to_string(),
             transport: None,
@@ -59,6 +63,8 @@ impl Default for McpServerConfig {
             args: Vec::new(),
             env: std::collections::HashMap::new(),
             allowed_domains: Vec::new(),
+            tools: Vec::new(),
+            discovered_at: chrono::Utc::now(),
         }
     }
 }
