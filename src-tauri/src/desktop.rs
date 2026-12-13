@@ -76,34 +76,6 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
     Ok(())
 }
 
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn get_timeline(state: State<'_, AppState>) -> Result<Vec<TimelineStep>, String> {
-    let agent_loop_lock = state
-        .agent_loop
-        .lock()
-        .await;
-    if let Some(agent_loop) = agent_loop_lock.as_ref() {
-
-        Ok(agent_loop.timeline.clone())
-    } else {
-        Err("Agent loop not initialized".to_string())
-    }
-}
-
-#[tauri::command]
-pub fn get_index_folders(state: State<'_, AppState>) -> Result<Vec<String>, String> {
-
-
-
-
-    let config = state
-        .config
-        .read()
-        .map_err(|error| format!("Could not read app configuration: {error}"))?;
-
 #[tauri::command]
 pub async fn get_timeline(state: State<'_, AppState>) -> Result<Vec<TimelineStep>, String> {
     let agent_loop_lock = state.agent_loop.lock().await;
@@ -158,7 +130,6 @@ pub async fn search_files(
     query: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<SearchResult>, String> {
-
     let query = query.trim().to_string();
     if query.is_empty() {
         return Ok(Vec::new());
