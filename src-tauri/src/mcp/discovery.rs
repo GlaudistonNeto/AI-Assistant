@@ -87,9 +87,9 @@ impl DiscoveryRegistry {
             .find(|server| server.tools.iter().any(|tool| tool.name == tool_name))
     }
 
-    /// Get all discovered servers
-    pub fn get_all_servers(&self) -> Vec<&DiscoveredServer> {
-        self.servers.values().collect()
+    /// Get all discovered servers as owned objects
+    pub fn get_all_servers_owned(&self) -> Vec<DiscoveredServer> {
+        self.servers.values().cloned().collect()
     }
 
     /// Clear the cache
