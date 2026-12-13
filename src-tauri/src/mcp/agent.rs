@@ -139,7 +139,7 @@ impl AgentLoop {
         );
 
         use crate::ollama::OllamaProvider;
-        // std::borrow::Cow removed
+        use std::borrow::Cow;
 
         let response = self.ollama_client.generate_completion(
             &self.ollama_client.model,
