@@ -7,6 +7,7 @@ use crate::models::AppConfig;
 use crate::memory::{MemoryManager, WorkspaceInstructions};
 use crate::mcp::integrations::classify_mcp_tool;
 use crate::scheduler::Scheduler;
+use std::collections::HashSet;
 
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -27,10 +28,14 @@ pub struct AgentStep {
     pub tool_args: Option<serde_json::Value>,
 }
 
-#[derive(Debug, Clone)]
-pub struct AgentState {
-    pub current_step: usize,
-    pub status: String,
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum AgentState {
+    Idle,
+    Planning,
+    Executing,
+    AwaitingApproval,
+    Error(String),
+    Success,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -50,6 +55,8 @@ pub struct AgentLoop {
     pub scheduler: Scheduler,
     pub computer_control: Arc<crate::mcp::computer_control::ComputerControl>,
     pub ollama_client: Arc<crate::ollama::OllamaClient>,
+    pub granted_permissions: HashSet<String>,
+    pub state: AgentState,
 }
 
 impl AgentLoop {
@@ -74,11 +81,16 @@ impl AgentLoop {
             scheduler,
             computer_control,
             ollama_client,
+            granted_permissions: HashSet::new(),
+            state: AgentState::Idle,
         }
     }
 
-    pub async fn run(&self, task: AgentTask) -> Result<String> {
+    pub async fn run(&mut self, task: AgentTask) -> Result<String> {
         println!("Starting agent loop for goal: {}", task.goal);
+
+        // Update state to Planning
+        self.state = AgentState::Planning;
 
         // 1. Plan Generation
         let mut plan = self.generate_plan(&task).await?;
@@ -99,6 +111,7 @@ impl AgentLoop {
             let step = &plan.steps[current_step_idx];
             println!("Executing step {}: {}", current_step_idx + 1, step.description);
 
+            self.state = AgentState::Executing;
             let result = if let Some(tool_name) = &step.tool_name {
             self.execute_tool(tool_name, step.tool_args.clone().unwrap_or(serde_json::Value::Null)).await
             } else {
@@ -111,6 +124,11 @@ impl AgentLoop {
                     current_step_idx += 1;
                 }
                 Err(e) => {
+                    if e.to_string().contains("Permission required") {
+                        // If permission is required, we stop and wait for user approval.
+                        // The state is already set to AwaitingApproval in execute_tool.
+                        return Err(e);
+                    }
                     println!("Error executing step {}: {}", current_step_idx + 1, e);
                     // 3. Self-Correction / Re-planning
                     let updated_plan = self.replan(&task, &observations, &plan).await?;
@@ -150,7 +168,7 @@ impl AgentLoop {
         Ok(plan)
     }
 
-    async fn execute_tool(&self, tool_name: &str, args: serde_json::Value) -> Result<String> {
+    async fn execute_tool(&mut self, tool_name: &str, args: serde_json::Value) -> Result<String> {
         // Logic to route to correct tool (MCP or Native)
         if tool_name == "write_file" {
             let path = args["path"].as_str().unwrap_or_default().to_string();
@@ -164,9 +182,10 @@ impl AgentLoop {
             if matches!(risk, crate::mcp::integrations::IntegrationRisk::Write | 
                                        crate::mcp::integrations::IntegrationRisk::Execute | 
                                        crate::mcp::integrations::IntegrationRisk::Browser) {
-                println!("[PERMISSION REQUEST] Tool '{}' is high-risk. Requesting user permission...", tool_name);
-                // In a production scenario, this would be a UI prompt.
-                println!("[PERMISSION GRANTED] User has approved the action.");
+                if !self.granted_permissions.contains(tool_name) {
+                    self.state = AgentState::AwaitingApproval;
+                    return Err(anyhow!("Permission required for {}", tool_name));
+                }
             }
             // Call MCP tool
             let mut client = self.client.lock().await;
