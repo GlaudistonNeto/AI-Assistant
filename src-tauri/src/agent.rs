@@ -7,6 +7,7 @@ use crate::scheduler::Scheduler;
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use std::collections::HashSet;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub enum AgentAction {
@@ -85,6 +86,7 @@ pub struct AgentLoop {
     pub computer_control: Arc<crate::mcp::computer_control::ComputerControl>,
     pub current_goal: String,
     pub ollama_client: crate::ollama::OllamaClient,
+    pub granted_permissions: HashSet<String>,
 }
 
 impl AgentLoop {
@@ -112,6 +114,7 @@ impl AgentLoop {
             computer_control,
             ollama_client,
             current_goal,
+            granted_permissions: HashSet::new(),
         }
     }
 
@@ -182,35 +185,80 @@ impl AgentLoop {
 
                 self.timeline.push(timeline_step.clone());
 
-                // Logic to decide which tool to call based on step
-                // and call it via McpClient
-                let result: Result<()> = async {
-                    // Simulate tool call or operation
-                    // If an error occurs, it will be caught here
-                    Ok(())
+                let result: Result<Option<String>> = async {
+                    match &step_desc.action {
+                        Some(AgentAction::ComputerControlAction { action }) => {
+                            let tools = crate::mcp::computer_control::ComputerControl::get_tools();
+                            let risk_level = tools.iter()
+                                .find(|t| t.name == "mouse_move" || t.name == "mouse_click" || t.name == "key_press" || t.name == "get_screenshot" || t.name == "focus_window")
+                                .map(|t| t.risk_level.as_str())
+                                .unwrap_or("low");
+
+                            if risk_level == "high" {
+                                let action_name = match action {
+                                    ComputerAction::MouseMove { .. } => "mouse_move",
+                                    ComputerAction::MouseClick { .. } => "mouse_click",
+                                    ComputerAction::KeyPress { .. } => "key_press",
+                                    ComputerAction::GetScreenshot => "get_screenshot",
+                                    ComputerAction::FocusWindow { .. } => "focus_window",
+                                    _ => "unknown",
+                                };
+
+                                if !self.granted_permissions.contains(action_name) {
+                                    self.state = AgentState::AwaitingApproval;
+                                    return Err(anyhow!("Permission required for {}", action_name));
+                                }
+                            }
+
+                            let msg = self.computer_control.execute_action(action.clone()).await?;
+                            println!("Executed computer action: {}", msg);
+                            Ok(None)
+                        }
+                        Some(AgentAction::CallTool { tool_name, arguments }) => {
+                            let mut found = false;
+                            for client in &mut self.mcp_clients {
+                                if client.server_id == *tool_name {
+                                    let _ = client.request(tool_name, arguments.clone()).await?;
+                                    found = true;
+                                    break;
+                                }
+                            }
+                            if !found {
+                                return Err(anyhow!("Tool {} not found", tool_name));
+                            }
+                            Ok(None)
+                        }
+                        Some(AgentAction::WaitForUser { message }) => {
+                            return Err(anyhow!("Waiting for user: {}", message));
+                        }
+                        Some(AgentAction::FinalResponse { content }) => {
+                            Ok(Some(content.clone()))
+                        }
+                        None => Ok(None),
+                    }
                 }.await;
 
+                
                 match result {
+                    Ok(Some(content)) => return Ok(content),
                     Ok(_) => {
                         let mut updated_step = self.timeline[step_id - 1].clone();
                         updated_step.status = StepStatus::Completed;
                         updated_step.progress = 100.0;
                         self.timeline[step_id - 1] = updated_step;
 
-                        // Record the completion in memory
                         let _ = self.memory_manager.save_memory(
                             MemoryScope::Session, 
                             &format!("step_{}", step_id), 
                             &format!("Completed step: {}", step_desc.description)
-                        ).await;
+                        );
                     }
                     Err(e) => {
                         let mut updated_step = self.timeline[step_id - 1].clone();
                         updated_step.status = StepStatus::Failed;
                         updated_step.error = Some(e.to_string());
+                        updated_step.progress = 0.0;
                         self.timeline[step_id - 1] = updated_step;
-                        
-                        self.state = AgentState::Error(e.to_string());
                         return Err(e);
                     }
                 }

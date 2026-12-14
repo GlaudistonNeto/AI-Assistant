@@ -207,9 +207,9 @@ pub fn undo_last_operation(state: State<'_, AppState>) -> Result<String, String>
 
 #[tauri::command]
 pub async fn start_goal(goal: String, state: State<'_, AppState>) -> Result<String, String> {
-    let agent_loop_lock = state.agent_loop.lock().await;
+    let mut agent_loop_lock = state.agent_loop.lock().await;
 
-    if let Some(agent_loop) = agent_loop_lock.as_ref() {
+    if let Some(agent_loop) = agent_loop_lock.as_mut() {
         let result = agent_loop
             .run(AgentTask {
                 goal: goal.clone(),
@@ -231,7 +231,7 @@ pub async fn handle_approval(
     action: String,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-    let agent_loop_lock = state.agent_loop.lock().await;
+    let mut agent_loop_lock = state.agent_loop.lock().await;
 
     if let Some(_agent_loop) = agent_loop_lock.as_ref() {
         // Simplified implementation: in a real app you'd resume agent execution here.

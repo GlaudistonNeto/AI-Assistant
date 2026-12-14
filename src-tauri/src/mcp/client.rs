@@ -172,7 +172,7 @@ impl McpClient {
         .await
     }
 
-    async fn request(&mut self, method: &str, params: Value) -> Result<Value> {
+    pub async fn request(&mut self, method: &str, params: Value) -> Result<Value> {
         self.next_id += 1;
         let id = self.next_id;
         self.write_line(&json!({
